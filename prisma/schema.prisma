@@ -1,0 +1,145 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique @db.VarChar(191)
+  name         String   @db.VarChar(120)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("admins")
+}
+
+model SystemHeartbeat {
+  id         Int      @id @default(1)
+  lastPingAt DateTime @default(now()) @map("last_ping_at")
+  pingCount  Int      @default(0) @map("ping_count")
+
+  @@map("system_heartbeat")
+}
+
+model LoginRateLimit {
+  identifier String   @id @db.VarChar(191)
+  count      Int      @default(0)
+  resetAt    DateTime @map("reset_at")
+
+  @@map("login_rate_limits")
+}
+
+model SiteProfile {
+  id               Int      @id @default(1)
+  brandName        String   @map("brand_name") @db.VarChar(120)
+  heroTitle        String   @map("hero_title") @db.VarChar(200)
+  heroSubtitle     String   @map("hero_subtitle") @db.Text
+  heroImageUrl     String   @map("hero_image_url") @db.VarChar(500)
+  heroCtaText      String   @map("hero_cta_text") @db.VarChar(80)
+  aboutTitle       String   @map("about_title") @db.VarChar(200)
+  aboutDescription String   @map("about_description") @db.Text
+  aboutImageUrl    String?  @map("about_image_url") @db.VarChar(500)
+  highlights       Json
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("site_profile")
+}
+
+model SiteSettings {
+  id                Int      @id @default(1)
+  whatsappNumber    String   @map("whatsapp_number") @db.VarChar(25)
+  waGeneralMessage  String   @map("wa_general_message") @db.Text
+  waRoomTemplate    String   @map("wa_room_template") @db.Text
+  footerDescription String   @map("footer_description") @db.Text
+  addressText       String   @map("address_text") @db.Text
+  addressLandmark   String   @map("address_landmark") @db.VarChar(255)
+  googleMapsUrl     String   @map("google_maps_url") @db.VarChar(500)
+  surveyHours       String   @map("survey_hours") @db.VarChar(150)
+  instagramUrl      String?  @map("instagram_url") @db.VarChar(255)
+  copyrightText     String   @map("copyright_text") @db.VarChar(200)
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("site_settings")
+}
+
+enum FacilityScope {
+  KAMAR
+  BERSAMA
+}
+
+model Room {
+  id           Int            @id @default(autoincrement())
+  name         String         @db.VarChar(150)
+  slug         String         @unique @db.VarChar(191)
+  roomSize     String         @map("room_size") @db.VarChar(60)
+  priceMonthly Int            @map("price_monthly")
+  priceDaily   Int?           @map("price_daily")
+  priceYearly  Int?           @map("price_yearly")
+  rentalTerms  String         @map("rental_terms") @db.VarChar(255)
+  description  String         @db.Text
+  sortOrder    Int            @default(0) @map("sort_order")
+  isActive     Boolean        @default(true) @map("is_active")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  images       RoomImage[]
+  facilities   RoomFacility[]
+
+  @@map("rooms")
+}
+
+model RoomImage {
+  id        Int     @id @default(autoincrement())
+  roomId    Int     @map("room_id")
+  imageUrl  String  @map("image_url") @db.VarChar(500)
+  altText   String? @map("alt_text") @db.VarChar(200)
+  isCover   Boolean @default(false) @map("is_cover")
+  sortOrder Int     @default(0) @map("sort_order")
+  room      Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@map("room_images")
+}
+
+model Facility {
+  id        Int            @id @default(autoincrement())
+  name      String         @db.VarChar(100)
+  iconKey   String         @map("icon_key") @db.VarChar(60)
+  scope     FacilityScope  @default(KAMAR)
+  sortOrder Int            @default(0) @map("sort_order")
+  rooms     RoomFacility[]
+
+  @@map("facilities")
+}
+
+model RoomFacility {
+  roomId     Int      @map("room_id")
+  facilityId Int      @map("facility_id")
+  room       Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, facilityId])
+  @@map("room_facilities")
+}
+
+model Testimonial {
+  id          Int      @id @default(autoincrement())
+  authorName  String   @map("author_name") @db.VarChar(120)
+  authorRole  String   @map("author_role") @db.VarChar(100)
+  rating      Int      @default(5)
+  content     String   @db.Text
+  isPublished Boolean  @default(true) @map("is_published")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("testimonials")
+}
