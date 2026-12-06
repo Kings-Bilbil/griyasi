@@ -153,15 +153,18 @@ export default function ImageUploadField({
         method: "POST",
         body: formData,
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        const msg = data.error || "Gagal mengunggah foto.";
+        const msg =
+          res.status === 413
+            ? "Ukuran foto terlalu besar untuk server (maks. 4 MB)."
+            : (data as { error?: string }).error || "Gagal mengunggah foto.";
         setError(msg);
         throw new Error(msg);
       }
 
-      onChange(data.url);
+      onChange((data as { url: string }).url);
     } catch (err) {
       if (err instanceof Error && err.message) {
         setError(err.message);

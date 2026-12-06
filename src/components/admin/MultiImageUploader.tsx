@@ -15,6 +15,53 @@ interface MultiImageUploaderProps {
   onChange: (next: RoomImageItem[]) => void;
 }
 
+const CLIENT_COMPRESS_THRESHOLD = 3.5 * 1024 * 1024;
+
+async function compressOversizedImageIfNeeded(file: File): Promise<File> {
+  if (file.size <= CLIENT_COMPRESS_THRESHOLD) {
+    return file;
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("Gagal membaca foto."));
+    reader.onerror = () => reject(new Error("Gagal membaca foto."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Gagal memproses foto."));
+    el.src = dataUrl;
+  });
+
+  const maxDim = 1920;
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+  const targetW = Math.max(1, Math.round(img.naturalWidth * scale));
+  const targetH = Math.max(1, Math.round(img.naturalHeight * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob((res) => resolve(res), "image/jpeg", 0.86)
+  );
+  if (!blob) return file;
+
+  return new File([blob], "photo.jpg", { type: "image/jpeg" });
+}
+
 export default function MultiImageUploader({
   images,
   onChange,
@@ -34,13 +81,18 @@ export default function MultiImageUploader({
       method: "POST",
       body: formData,
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      throw new Error(data.error || "Gunakan gambar JPG, PNG, atau WEBP.");
+      throw new Error(
+        res.status === 413
+          ? "Ukuran foto terlalu besar untuk server (maks. 4 MB)."
+          : (data as { error?: string }).error ||
+              "Gunakan gambar JPG, PNG, atau WEBP."
+      );
     }
 
-    return data.url as string;
+    return (data as { url: string }).url;
   }
 
   async function handleFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -82,7 +134,8 @@ export default function MultiImageUploader({
     try {
       for (const file of files) {
         try {
-          const url = await uploadSingleFile(file);
+          const prepared = await compressOversizedImageIfNeeded(file);
+          const url = await uploadSingleFile(prepared);
           added.push({
             imageUrl: url,
             altText: "",

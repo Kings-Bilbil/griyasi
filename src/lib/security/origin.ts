@@ -13,17 +13,21 @@ export function isSameOriginRequest(request: Request): boolean {
     return true;
   }
 
-  const rawHost =
-    request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
-  const expectedHost = rawHost.split(",")[0]?.trim().toLowerCase();
+  const candidateHosts = [
+    request.headers.get("x-forwarded-host"),
+    request.headers.get("host"),
+  ]
+    .flatMap((val) => (val ? val.split(",") : []))
+    .map((val) => val.trim().toLowerCase())
+    .filter(Boolean);
 
-  if (!expectedHost) {
+  if (candidateHosts.length === 0) {
     return false;
   }
 
   try {
     const parsedOrigin = new URL(origin);
-    return parsedOrigin.host.toLowerCase() === expectedHost;
+    return candidateHosts.includes(parsedOrigin.host.toLowerCase());
   } catch {
     return false;
   }

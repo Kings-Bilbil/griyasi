@@ -144,3 +144,13 @@ model Testimonial {
 
   @@map("testimonials")
 }
+
+model MediaFile {
+  filename  String   @id @db.VarChar(100)
+  mimeType  String   @map("mime_type") @db.VarChar(50)
+  data      Bytes    @db.MediumBlob
+  size      Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("media_files")
+}

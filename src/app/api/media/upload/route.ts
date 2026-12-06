@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import path from "path";
-import { mkdir, writeFile } from "fs/promises";
+import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { validateImageBuffer } from "@/lib/security/file-validator";
 import { isSameOriginRequest } from "@/lib/security/origin";
 
-const UPLOAD_DIR = path.join(process.cwd(), "uploads");
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
@@ -65,10 +63,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Simpan dengan nama UUID acak di folder uploads/
-    await mkdir(UPLOAD_DIR, { recursive: true });
+    // 3. Simpan ke tabel persisten MySQL media_files (kompatibel penuh di Vercel Serverless & Hostinger)
     const safeFilename = `${crypto.randomUUID()}.${check.extension}`;
-    await writeFile(path.join(UPLOAD_DIR, safeFilename), buffer);
+    await prisma.$executeRaw`
+      INSERT INTO media_files (filename, mime_type, data, size, created_at)
+      VALUES (${safeFilename}, ${check.mimeType}, ${buffer}, ${buffer.length}, NOW(3))
+    `;
 
     return NextResponse.json(
       {
