@@ -13,6 +13,8 @@ Proyek ini menggunakan **1 skema MySQL tunggal (Prisma ORM)** dan **autentikasi 
    - `AUTH_SECRET` → String acak 64 karakter hex
    - `CRON_SECRET` → String acak 64 karakter hex
    - `STORAGE_DRIVER` → `local`
+   - `NEXT_PUBLIC_SITE_URL` → `https://domain-demo-kamu.vercel.app`
+   - `ALLOW_SEARCH_INDEX` → `false` *(atau `true` jika ingin menguji indeks Google di demo, lalu ubah ke `false` saat sudah pindah ke domain produksi)*
 4. Klik **Deploy**.
 5. **Keep-Alive Aiven Otomatis:**
    - File `vercel.json` otomatis mendaftarkan **Vercel Cron Job** yang memanggil `GET /api/cron/keep-alive` setiap hari pukul 00:00 UTC dengan header `Authorization: Bearer <CRON_SECRET>`.
@@ -36,6 +38,8 @@ Proyek ini menggunakan **1 skema MySQL tunggal (Prisma ORM)** dan **autentikasi 
    AUTH_SECRET="string-acak-baru-64-karakter-khusus-produksi"
    CRON_SECRET="string-acak-baru-64-karakter-khusus-produksi"
    STORAGE_DRIVER="local"
+   NEXT_PUBLIC_SITE_URL="https://domain-produksi-kamu.com"
+   ALLOW_SEARCH_INDEX="true"
    ADMIN_EMAIL="email-admin-produksi@griyasi.com"
    ADMIN_PASSWORD="PasswordKuatProduksi!2026"
    ```
