@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { CMS_TAGS } from "@/lib/cms-cache";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { siteSettingsSchema } from "@/lib/validations/cms";
@@ -16,16 +17,24 @@ export async function updateSiteSettings(input: unknown) {
   }
 
   const data = parsed.data;
-  await prisma.siteSettings.update({
-    where: { id: 1 },
-    data: {
-      ...data,
-      whatsappNumber: sanitizePhoneNumber(data.whatsappNumber),
-      instagramUrl: data.instagramUrl || null,
-    },
-  });
 
-  revalidatePath("/");
-  revalidatePath("/admin/kontak");
-  return { success: true };
+  try {
+    await prisma.siteSettings.update({
+      where: { id: 1 },
+      data: {
+        ...data,
+        whatsappNumber: sanitizePhoneNumber(data.whatsappNumber),
+        instagramUrl: data.instagramUrl || null,
+      },
+    });
+
+    updateTag(CMS_TAGS.settings);
+    updateTag(CMS_TAGS.publicHome);
+    revalidatePath("/");
+    revalidatePath("/admin/kontak");
+    return { success: true };
+  } catch (error) {
+    console.error("updateSiteSettings error:", error);
+    return { error: "Gagal menyimpan pengaturan kontak." };
+  }
 }

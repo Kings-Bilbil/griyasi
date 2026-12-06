@@ -31,24 +31,31 @@ export default function RoomForm({
   room,
   roomFacilities,
   onDone,
+  onSuccessToast,
 }: {
   room: RoomData | null;
   roomFacilities: FacilityOption[];
   onDone: () => void;
+  onSuccessToast?: (msg: string) => void;
 }) {
   const [name, setName] = useState(room?.name || "");
   const [roomSize, setRoomSize] = useState(room?.roomSize || "3 x 4 m");
-  const [priceMonthly, setPriceMonthly] = useState(room?.priceMonthly || 700000);
-  const [priceDaily, setPriceDaily] = useState(room?.priceDaily?.toString() || "");
-  const [priceYearly, setPriceYearly] = useState(room?.priceYearly?.toString() || "");
-  const [rentalTerms, setRentalTerms] = useState(
-    room?.rentalTerms || "Terima sewa harian (min. 3 hari), bulanan, dan tahunan"
+  const [priceMonthly, setPriceMonthly] = useState(
+    room?.priceMonthly?.toString() || "700000"
   );
-  const [description, setDescription] = useState(room?.description || "");
-  const [facilityIds, setFacilityIds] = useState<number[]>(room?.facilityIds || []);
+  const [priceDaily, setPriceDaily] = useState(
+    room?.priceDaily?.toString() || ""
+  );
+  const [priceYearly, setPriceYearly] = useState(
+    room?.priceYearly?.toString() || ""
+  );
+  const [facilityIds, setFacilityIds] = useState<number[]>(
+    room?.facilityIds || []
+  );
   const [images, setImages] = useState<RoomImageItem[]>(room?.images || []);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   function toggleFacility(id: number) {
     setFacilityIds((prev) =>
@@ -58,141 +65,291 @@ export default function RoomForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
-    setError("");
+    const errors: Record<string, string> = {};
 
-    const res = await saveRoom(room?.id ?? null, {
-      name,
-      roomSize,
-      priceMonthly: Number(priceMonthly),
-      priceDaily: priceDaily ? Number(priceDaily) : null,
-      priceYearly: priceYearly ? Number(priceYearly) : null,
-      rentalTerms,
-      description,
-      isActive: true,
-      facilityIds,
-      images,
-    });
+    if (name.trim().length < 2) {
+      errors.name = "Nama tipe kamar wajib diisi.";
+    }
+    if (roomSize.trim().length < 2) {
+      errors.roomSize = "Ukuran kamar wajib diisi. Contoh: 3,5 x 4 m";
+    }
+    const parsedMonthly = Number(priceMonthly);
+    if (
+      !Number.isInteger(parsedMonthly) ||
+      parsedMonthly < 100000 ||
+      parsedMonthly > 1000000000
+    ) {
+      errors.priceMonthly =
+        "Masukkan angka 100000 sampai 1000000000. Contoh: 1400000";
+    }
+    const parsedDaily = priceDaily.trim() !== "" ? Number(priceDaily) : null;
+    if (
+      parsedDaily !== null &&
+      (!Number.isInteger(parsedDaily) ||
+        parsedDaily < 10000 ||
+        parsedDaily > 1000000000)
+    ) {
+      errors.priceDaily = "Tarif harian harus bilangan bulat min. 10000.";
+    }
+    const parsedYearly = priceYearly.trim() !== "" ? Number(priceYearly) : null;
+    if (
+      parsedYearly !== null &&
+      (!Number.isInteger(parsedYearly) ||
+        parsedYearly < 10000 ||
+        parsedYearly > 1000000000)
+    ) {
+      errors.priceYearly = "Tarif tahunan harus bilangan bulat min. 10000.";
+    }
+    if (images.length === 0) {
+      errors.images = "Minimal 1 foto kamar wajib diunggah.";
+    }
 
-    if (res.error) {
-      setError(res.error);
-      setSaving(false);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       return;
     }
 
-    onDone();
+    setFieldErrors({});
+    setSaving(true);
+
+    try {
+      const res = await saveRoom(room?.id ?? null, {
+        name: name.trim(),
+        roomSize: roomSize.trim(),
+        priceMonthly: parsedMonthly,
+        priceDaily: parsedDaily,
+        priceYearly: parsedYearly,
+        rentalTerms:
+          room?.rentalTerms ||
+          "Terima sewa harian (min. 3 hari), bulanan, dan tahunan",
+        description: room?.description || "",
+        isActive: room?.isActive ?? true,
+        facilityIds,
+        images,
+      });
+
+      if (res.error) {
+        setFieldErrors({ server: res.error });
+        return;
+      }
+
+      onSuccessToast?.(
+        room ? `Tipe kamar "${name}" diperbarui.` : `Tipe kamar "${name}" ditambahkan.`
+      );
+      onDone();
+    } catch {
+      setFieldErrors({
+        server: "Terjadi kesalahan koneksi saat menyimpan kamar.",
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
+  const errorCount = Object.keys(fieldErrors).length;
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-xl bg-white p-6 border border-stone-200 space-y-4"
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#22302B]">
-          {room ? `Edit: ${room.name}` : "Tambah Tipe Kamar Baru"}
-        </h2>
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {/* Header Form */}
+      <div className="space-y-1.5">
         <button
           type="button"
           onClick={onDone}
-          className="text-sm text-stone-500 hover:text-stone-800 cursor-pointer"
+          className="font-flux font-bold text-[15px] text-[#C2410C] hover:underline cursor-pointer"
         >
-          Batal
+          ← Kembali ke Daftar Kamar
         </button>
+        <h1 className="font-afacad font-bold text-[28px] sm:text-[36px] leading-[1.2] text-[#1A1A1A]">
+          {room ? `Edit ${room.name}` : "Tambah Tipe Kamar Baru"}
+        </h1>
+        <p className="font-flux text-[15px] sm:text-[17px] text-[#6B6A66]">
+          Lengkapi informasi kamar, tarif sewa, foto, dan fasilitas di dalam kamar.
+        </p>
       </div>
 
-      {error && (
-        <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
+      {/* Banner Peringatan Error Validasi */}
+      {errorCount > 0 && (
+        <div className="rounded-[14px] bg-[#FEF3F2] border border-[#FDA29B] px-[18px] py-[14px] flex items-center gap-3">
+          <span className="size-[22px] rounded-full border-[1.5px] border-[#B42318] text-[#B42318] font-flux font-bold text-[14px] flex items-center justify-center shrink-0">
+            !
+          </span>
+          <p className="font-flux font-bold text-[15px] text-[#B42318]">
+            {fieldErrors.server
+              ? fieldErrors.server
+              : `Periksa kembali ${errorCount} isian yang ditandai merah sebelum menyimpan.`}
+          </p>
+        </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Nama Tipe Kamar</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Contoh: Kamar AC"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Ukuran Kamar</label>
-          <input
-            type="text"
-            required
-            value={roomSize}
-            onChange={(e) => setRoomSize(e.target.value)}
-            placeholder="Contoh: 3 x 4 m"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-        </div>
-      </div>
+      {/* Kartu 1: Info Kamar */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-5">
+        <h2 className="font-flux font-bold text-[22px] leading-[28px] text-[#1A1A1A]">
+          Info Kamar
+        </h2>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Harga Bulanan (Rp)*</label>
-          <input
-            type="number"
-            required
-            value={priceMonthly}
-            onChange={(e) => setPriceMonthly(Number(e.target.value))}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Harga Harian (Opsional)</label>
-          <input
-            type="number"
-            value={priceDaily}
-            onChange={(e) => setPriceDaily(e.target.value)}
-            placeholder="Kosongkan jika tanya WA"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Harga Tahunan (Opsional)</label>
-          <input
-            type="number"
-            value={priceYearly}
-            onChange={(e) => setPriceYearly(e.target.value)}
-            placeholder="Kosongkan jika tanya WA"
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-        </div>
-      </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Nama Tipe Kamar
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Contoh: Kamar AC"
+              className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
+                fieldErrors.name
+                  ? "bg-[#FEF3F2] border border-[#D92D20]"
+                  : "bg-[#FAFAF8] border border-[#E2E2E0] focus:border-[#F26A1B]"
+              }`}
+            />
+            {fieldErrors.name && (
+              <p className="font-flux text-[14px] text-[#B42318]">
+                {fieldErrors.name}
+              </p>
+            )}
+          </div>
 
-      <div>
-        <label className="block text-sm font-medium text-stone-700 mb-1">Ketentuan Sewa</label>
-        <input
-          type="text"
-          required
-          value={rentalTerms}
-          onChange={(e) => setRentalTerms(e.target.value)}
-          className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-        />
-      </div>
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Ukuran Kamar
+            </label>
+            <input
+              type="text"
+              value={roomSize}
+              onChange={(e) => setRoomSize(e.target.value)}
+              placeholder="Contoh: 3,5 x 4 m"
+              className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
+                fieldErrors.roomSize
+                  ? "bg-[#FEF3F2] border border-[#D92D20]"
+                  : "bg-[#FAFAF8] border border-[#E2E2E0] focus:border-[#F26A1B]"
+              }`}
+            />
+            {fieldErrors.roomSize && (
+              <p className="font-flux text-[14px] text-[#B42318]">
+                {fieldErrors.roomSize}
+              </p>
+            )}
+          </div>
+        </div>
 
-      <div>
-        <label className="block text-sm font-medium text-stone-700 mb-1">Deskripsi Kamar</label>
-        <textarea
-          rows={3}
-          required
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-        />
-      </div>
+        {/* 3 Tarif dengan Prefix Rp */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-[18px]">
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Tarif Harian (min. 3 hari)
+            </label>
+            <div
+              className={`h-[46px] rounded-[12px] pl-[14px] flex items-center ${
+                fieldErrors.priceDaily
+                  ? "bg-[#FEF3F2] border border-[#D92D20]"
+                  : "bg-[#FAFAF8] border border-[#E2E2E0] focus-within:border-[#F26A1B]"
+              }`}
+            >
+              <span className="font-flux text-[16px] text-[#555555]">Rp</span>
+              <input
+                type="number"
+                value={priceDaily}
+                onChange={(e) => setPriceDaily(e.target.value)}
+                placeholder=""
+                className="flex-1 min-w-0 h-full bg-transparent pl-2.5 pr-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none"
+              />
+            </div>
+            {fieldErrors.priceDaily ? (
+              <p className="font-flux text-[14px] text-[#B42318]">
+                {fieldErrors.priceDaily}
+              </p>
+            ) : (
+              <p className="font-flux text-[14px] text-[#555555]">
+                Kosongkan jika tidak disewakan harian.
+              </p>
+            )}
+          </div>
 
-      {/* Pilihan Fasilitas Dalam Kamar */}
-      <div>
-        <label className="block text-sm font-medium text-stone-700 mb-2">
-          Fasilitas di Dalam Kamar
-        </label>
-        <div className="flex flex-wrap gap-2">
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Tarif Bulanan
+            </label>
+            <div
+              className={`h-[46px] rounded-[12px] pl-[14px] flex items-center ${
+                fieldErrors.priceMonthly
+                  ? "bg-[#FEF3F2] border border-[#D92D20]"
+                  : "bg-[#FAFAF8] border border-[#E2E2E0] focus-within:border-[#F26A1B]"
+              }`}
+            >
+              <span className="font-flux text-[16px] text-[#555555]">Rp</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={priceMonthly}
+                onChange={(e) => setPriceMonthly(e.target.value)}
+                placeholder="1400000"
+                className="flex-1 min-w-0 h-full bg-transparent pl-2.5 pr-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none"
+              />
+            </div>
+            {fieldErrors.priceMonthly && (
+              <p className="font-flux text-[14px] text-[#B42318]">
+                {fieldErrors.priceMonthly}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Tarif Tahunan
+            </label>
+            <div
+              className={`h-[46px] rounded-[12px] pl-[14px] flex items-center ${
+                fieldErrors.priceYearly
+                  ? "bg-[#FEF3F2] border border-[#D92D20]"
+                  : "bg-[#FAFAF8] border border-[#E2E2E0] focus-within:border-[#F26A1B]"
+              }`}
+            >
+              <span className="font-flux text-[16px] text-[#555555]">Rp</span>
+              <input
+                type="number"
+                value={priceYearly}
+                onChange={(e) => setPriceYearly(e.target.value)}
+                placeholder=""
+                className="flex-1 min-w-0 h-full bg-transparent pl-2.5 pr-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none"
+              />
+            </div>
+            {fieldErrors.priceYearly && (
+              <p className="font-flux text-[14px] text-[#B42318]">
+                {fieldErrors.priceYearly}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Kartu 2: Foto Kamar */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-4">
+        <div>
+          <h2 className="font-flux font-bold text-[22px] leading-[28px] text-[#1A1A1A]">
+            Foto Kamar
+          </h2>
+          <p className="font-flux text-[15px] text-[#555555] mt-1">
+            Klik foto untuk menjadikannya sampul. JPG, PNG, atau WEBP, maks. 5 MB.
+          </p>
+        </div>
+
+        <MultiImageUploader images={images} onChange={setImages} />
+
+        {fieldErrors.images && (
+          <p className="font-flux text-[14px] text-[#B42318]">
+            {fieldErrors.images}
+          </p>
+        )}
+      </section>
+
+      {/* Kartu 3: Fasilitas Kamar Ini */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-4">
+        <h2 className="font-flux font-bold text-[22px] leading-[28px] text-[#1A1A1A]">
+          Fasilitas Kamar Ini
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {roomFacilities.map((fac) => {
             const selected = facilityIds.includes(fac.id);
             return (
@@ -200,30 +357,43 @@ export default function RoomForm({
                 key={fac.id}
                 type="button"
                 onClick={() => toggleFacility(fac.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
-                  selected
-                    ? "bg-[#5E7A5D] text-white border-[#5E7A5D]"
-                    : "bg-white text-stone-700 border-stone-300 hover:bg-stone-50"
-                }`}
+                className="flex items-center gap-[10px] text-left cursor-pointer group"
               >
-                {selected ? "✓ " : "+ "}
-                {fac.name}
+                <span
+                  className={`size-[22px] rounded-[5px] flex items-center justify-center text-[15px] font-flux font-bold shrink-0 transition ${
+                    selected
+                      ? "bg-[#F26A1B] text-white"
+                      : "bg-white border border-[#D0D0CC] group-hover:border-[#F26A1B]"
+                  }`}
+                >
+                  {selected ? "✓" : ""}
+                </span>
+                <span className="font-flux text-[16px] leading-[22px] text-[#1A1A1A]">
+                  {fac.name}
+                </span>
               </button>
             );
           })}
         </div>
+      </section>
+
+      {/* Aksi Bawah */}
+      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-1">
+        <button
+          type="button"
+          onClick={onDone}
+          className="h-[46px] px-7 rounded-full bg-white border border-[#E2E2E0] hover:bg-[#FAFAF8] font-afacad font-medium text-[17px] text-[#1A1A1A] transition cursor-pointer"
+        >
+          Batal
+        </button>
+        <button
+          type="submit"
+          disabled={saving}
+          className="h-[46px] px-8 rounded-full bg-[#F26A1B] hover:bg-[#e15e12] font-afacad font-medium text-[17px] text-white transition cursor-pointer disabled:opacity-60"
+        >
+          {saving ? "Menyimpan..." : "Simpan Kamar"}
+        </button>
       </div>
-
-      {/* Komponen Multi-Foto yang sudah kita buat di Langkah 10B */}
-      <MultiImageUploader images={images} onChange={setImages} />
-
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-lg bg-[#5E7A5D] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#4c654b] disabled:opacity-60 cursor-pointer"
-      >
-        {saving ? "Menyimpan..." : "Simpan Tipe Kamar"}
-      </button>
     </form>
   );
 }

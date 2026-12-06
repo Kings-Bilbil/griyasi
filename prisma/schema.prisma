@@ -49,6 +49,7 @@ model SiteProfile {
   aboutTitle       String   @map("about_title") @db.VarChar(200)
   aboutDescription String   @map("about_description") @db.Text
   aboutImageUrl    String?  @map("about_image_url") @db.VarChar(500)
+  aboutGallery     Json?    @map("about_gallery")
   highlights       Json
   updatedAt        DateTime @updatedAt @map("updated_at")
 

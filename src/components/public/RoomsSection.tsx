@@ -1,36 +1,15 @@
-import {
-  Wind,
-  Fan,
-  BedDouble,
-  LampDesk,
-  Bath,
-  Wifi,
-  Utensils,
-  Car,
-  Sun,
-  Check,
-  Maximize2,
-  MessageCircle,
-  CalendarDays,
-} from "lucide-react";
-import RoomCardSlider, { type PublicRoomImage } from "./RoomCardSlider";
-import { formatRupiah, buildRoomWhatsAppUrl } from "@/lib/utils/format";
+"use client";
 
-const FACILITY_ICON_MAP: Record<
-  string,
-  React.ComponentType<{ className?: string }>
-> = {
-  Wind,
-  Fan,
-  BedDouble,
-  LampDesk,
-  Bath,
-  Wifi,
-  Utensils,
-  Car,
-  Sun,
-  Check,
-};
+import { useState } from "react";
+import { formatRupiah } from "@/lib/utils/format";
+import RoomDetailModal from "./RoomDetailModal";
+
+export interface PublicRoomImage {
+  id: number;
+  imageUrl: string;
+  altText: string | null;
+  isCover: boolean;
+}
 
 export interface PublicFacility {
   id: number;
@@ -63,152 +42,126 @@ export default function RoomsSection({
   whatsappNumber: string;
   waRoomTemplate: string;
 }) {
+  const [selectedRoom, setSelectedRoom] = useState<PublicRoom | null>(null);
+
   return (
-    <section id="kamar" className="py-16 md:py-20 bg-[#FDF6EC]">
-      <div className="max-w-6xl mx-auto px-4 space-y-10">
+    <section
+      id="kamar"
+      className="scroll-mt-[76px] md:scroll-mt-[88px] min-h-[calc(100svh-76px)] md:min-h-[calc(100svh-88px)] flex flex-col justify-center bg-[#EDEDEB] py-14 md:py-[72px]"
+    >
+      <div className="w-full max-w-[1440px] mx-auto px-6 md:px-[90px]">
         {/* Header Section */}
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#C97A4B]">
-            Pilihan Hunian
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#22302B]">
-            Tipe Kamar, Harga & Fasilitas
+        <div className="space-y-3">
+          <h2 className="font-afacad font-bold text-[36px] sm:text-[48px] leading-[1.2] text-[#1A1A1A]">
+            Tipe Kamar
           </h2>
-          <p className="text-sm sm:text-base text-stone-600">
-            Menerima sewa harian (minimal 3 hari), bulanan, hingga tahunan sesuai kebutuhan Anda.
+          <p className="font-afacad font-normal text-[18px] sm:text-[22px] leading-[29px] text-[#666660]">
+            Menerima kost harian (minimal 3 hari), bulanan, dan tahunan. Klik kamar untuk melihat detail.
           </p>
         </div>
 
-        {/* Grid Kartu Tipe Kamar */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+        {/* Grid Kartu Kamar */}
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
           {rooms.map((room) => {
-            const waUrl = buildRoomWhatsAppUrl(
-              whatsappNumber,
-              waRoomTemplate,
-              room.name
-            );
+            const cover =
+              room.images.find((img) => img.isCover) || room.images[0];
+            const previewFacilities = room.facilities.slice(0, 5);
 
             return (
-              <article
+              <button
                 key={room.id}
-                className="rounded-2xl bg-white border border-stone-200 overflow-hidden shadow-sm flex flex-col"
+                type="button"
+                onClick={() => setSelectedRoom(room)}
+                className="group bg-white rounded-[28px] overflow-hidden border border-transparent hover:border-[#F26A1B] hover:shadow-lg transition text-left flex flex-col cursor-pointer"
               >
-                <RoomCardSlider images={room.images} roomName={room.name} />
+                {/* Foto Cover */}
+                <div className="w-full h-[240px] sm:h-[300px] bg-[#DEDEDA] overflow-hidden flex items-center justify-center">
+                  {cover ? (
+                    <img
+                      src={cover.imageUrl}
+                      alt={cover.altText || room.name}
+                      className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
+                    />
+                  ) : (
+                    <span className="font-afacad text-[16px] text-[#666660]">
+                      [Foto {room.name}]
+                    </span>
+                  )}
+                </div>
 
-                <div className="p-6 flex-1 flex flex-col justify-between gap-5">
-                  <div className="space-y-4">
-                    {/* Nama & Ukuran */}
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-xl font-bold text-[#22302B]">
+                {/* Konten Kartu */}
+                <div className="p-6 sm:p-[28px] flex-1 w-full flex flex-col justify-between gap-[20px]">
+                  <div className="space-y-[20px]">
+                    {/* Nama & Ukuran + Harga */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <h3 className="font-afacad font-bold text-[22px] leading-[29px] text-[#1A1A1A]">
                           {room.name}
                         </h3>
-                        <p className="inline-flex items-center gap-1.5 text-xs text-stone-500 mt-1">
-                          <Maximize2 className="w-3.5 h-3.5" />
-                          <span>Ukuran {room.roomSize}</span>
-                        </p>
-                      </div>
-                      <div className="text-left sm:text-right">
-                        <span className="block text-[11px] text-stone-500">
-                          Mulai dari
+                        <span className="font-afacad text-[14px] leading-[18px] text-[#666660] shrink-0">
+                          Ukuran [{room.roomSize}]
                         </span>
-                        <span className="text-xl font-extrabold text-[#5E7A5D]">
+                      </div>
+
+                      <p className="font-afacad text-[20px] leading-[26px] text-[#666660]">
+                        Mulai dari{" "}
+                        <span className="font-bold text-[#F26A1B]">
                           {formatRupiah(room.priceMonthly)}
-                        </span>
-                        <span className="text-xs text-stone-500"> / bulan</span>
-                      </div>
-                    </div>
-
-                    {/* Opsi Harga Harian / Tahunan & Ketentuan */}
-                    <div className="rounded-lg bg-stone-50 border border-stone-200/80 px-3.5 py-2.5 text-xs text-stone-600 space-y-1">
-                      <p className="inline-flex items-center gap-1.5 font-medium text-[#22302B]">
-                        <CalendarDays className="w-3.5 h-3.5 text-[#C97A4B]" />
-                        <span>{room.rentalTerms}</span>
+                        </span>{" "}
+                        / bulan
                       </p>
-                      {(room.priceDaily || room.priceYearly) && (
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-stone-500">
-                          {room.priceDaily && (
-                            <span>Harian: {formatRupiah(room.priceDaily)}/hari</span>
-                          )}
-                          {room.priceYearly && (
-                            <span>Tahunan: {formatRupiah(room.priceYearly)}/tahun</span>
-                          )}
-                        </div>
-                      )}
                     </div>
 
-                    <p className="text-sm text-stone-600 leading-relaxed">
-                      {room.description}
-                    </p>
-
-                    {/* Fasilitas Dalam Kamar */}
-                    {room.facilities.length > 0 && (
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                          Fasilitas Dalam Kamar
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {room.facilities.map((fac) => {
-                            const Icon = FACILITY_ICON_MAP[fac.iconKey] || Check;
-                            return (
-                              <span
-                                key={fac.id}
-                                className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF6EC] border border-stone-200 px-3 py-1 text-xs font-medium text-[#22302B]"
-                              >
-                                <Icon className="w-3.5 h-3.5 text-[#5E7A5D]" />
-                                <span>{fac.name}</span>
-                              </span>
-                            );
-                          })}
-                        </div>
+                    {/* Preview Fasilitas 2 Kolom */}
+                    {previewFacilities.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 min-h-[92px] content-start">
+                        {previewFacilities.map((fac) => (
+                          <div key={fac.id} className="flex items-center gap-2">
+                            <img
+                              src="/figma/orange-check.svg"
+                              alt=""
+                              className="w-4 h-6 shrink-0"
+                            />
+                            <span className="font-afacad text-[18px] leading-[23px] text-[#666660]">
+                              {fac.name}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
 
-                  {/* Tombol Minat WA */}
-                  <a
-                    href={waUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#5E7A5D] px-5 py-3 text-sm font-semibold text-white hover:bg-[#4c654b] transition"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>Chat WA Jika Minat</span>
-                  </a>
+                  {/* Divider & Lihat Detail */}
+                  <div className="space-y-[20px]">
+                    <div className="h-px w-full bg-[#E6E6E2]" />
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-afacad font-bold text-[18px] leading-[23px] text-[#1A1A1A]">
+                        Lihat Detail
+                      </span>
+                      <img
+                        src="/figma/black-circle-arrow.svg"
+                        alt=""
+                        className="size-[44px] shrink-0 group-hover:translate-x-0.5 transition"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </article>
+              </button>
             );
           })}
         </div>
-
-        {/* Blok Fasilitas Bersama */}
-        {sharedFacilities.length > 0 && (
-          <div className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-4">
-            <div className="text-center sm:text-left">
-              <h3 className="text-lg font-bold text-[#22302B]">
-                Fasilitas Bersama untuk Semua Penghuni
-              </h3>
-              <p className="text-sm text-stone-500 mt-0.5">
-                Dapat digunakan bersama untuk menunjang kenyamanan tinggal sehari-hari.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-              {sharedFacilities.map((fac) => {
-                const Icon = FACILITY_ICON_MAP[fac.iconKey] || Check;
-                return (
-                  <div
-                    key={fac.id}
-                    className="flex items-center gap-2.5 rounded-xl bg-[#FDF6EC] border border-stone-200/70 px-3.5 py-3 text-sm font-medium text-[#22302B]"
-                  >
-                    <Icon className="w-4 h-4 text-[#5E7A5D] shrink-0" />
-                    <span>{fac.name}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Modal Detail Kamar */}
+      {selectedRoom && (
+        <RoomDetailModal
+          room={selectedRoom}
+          sharedFacilities={sharedFacilities}
+          whatsappNumber={whatsappNumber}
+          waRoomTemplate={waRoomTemplate}
+          onClose={() => setSelectedRoom(null)}
+        />
+      )}
     </section>
   );
 }

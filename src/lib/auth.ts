@@ -28,7 +28,9 @@ export async function signSessionToken(payload: AdminSession): Promise<string> {
 
 export async function verifySessionToken(token: string): Promise<AdminSession | null> {
   try {
-    const { payload } = await jwtVerify(token, getSecretKey());
+    const { payload } = await jwtVerify(token, getSecretKey(), {
+      algorithms: ["HS256"],
+    });
     if (
       typeof payload.adminId !== "number" ||
       typeof payload.email !== "string" ||
@@ -60,7 +62,13 @@ export async function setSessionCookie(payload: AdminSession): Promise<void> {
 
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.delete(SESSION_COOKIE_NAME);
+  cookieStore.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
 }
 
 export async function getAdminSession(): Promise<AdminSession | null> {

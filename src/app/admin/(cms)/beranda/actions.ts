@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { CMS_TAGS } from "@/lib/cms-cache";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { siteProfileSchema } from "@/lib/validations/cms";
@@ -19,17 +20,32 @@ export async function updateSiteProfile(input: unknown) {
   }
 
   // 3. Simpan ke MySQL
-  const data = parsed.data;
-  await prisma.siteProfile.update({
-    where: { id: 1 },
-    data: {
-      ...data,
-      aboutImageUrl: data.aboutImageUrl || null,
-    },
-  });
+  const { aboutGallery, aboutImageUrl, ...profileFields } = parsed.data;
+  try {
+    await prisma.siteProfile.update({
+      where: { id: 1 },
+      data: {
+        ...profileFields,
+        aboutImageUrl: aboutImageUrl || null,
+      },
+    });
+    await prisma.$executeRaw`
+      UPDATE site_profile
+      SET about_gallery = CAST(${JSON.stringify(aboutGallery)} AS JSON),
+          updated_at = NOW(3)
+      WHERE id = 1
+    `;
+  } catch (error) {
+    console.error("updateSiteProfile error:", error);
+    return {
+      error: "Gagal menyimpan perubahan ke database. Silakan coba lagi.",
+    };
+  }
 
   // 4. Segarkan cache halaman publik & halaman admin
-  revalidatePath("/");
+  updateTag(CMS_TAGS.profile);
+  updateTag(CMS_TAGS.publicHome);
+  revalidatePath("/", "layout");
   revalidatePath("/admin/beranda");
 
   return { success: true };

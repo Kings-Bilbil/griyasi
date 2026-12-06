@@ -1,8 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { updateSiteProfile } from "./actions";
 import ImageUploadField from "@/components/admin/ImageUploadField";
+import ToastNotification, {
+  type ToastState,
+} from "@/components/admin/ToastNotification";
 
 export interface HighlightItem {
   icon: string;
@@ -19,192 +23,354 @@ export interface ProfileFormData {
   aboutTitle: string;
   aboutDescription: string;
   aboutImageUrl: string;
+  aboutGallery: [string, string, string];
   highlights: HighlightItem[];
 }
+
+const ICON_OPTIONS = [
+  { value: "Clock", label: "Jam (Akses 24 jam)" },
+  { value: "Zap", label: "Listrik / Petir" },
+  { value: "Users", label: "Penghuni / Pasutri" },
+  { value: "MapPin", label: "Lokasi Strategis (Pin)" },
+  { value: "ShieldCheck", label: "Keamanan (Perisai)" },
+  { value: "Home", label: "Hunian / Masjid (Rumah)" },
+  { value: "CalendarClock", label: "Sewa Fleksibel (Kalender)" },
+  { value: "Sparkles", label: "Bersih & Nyaman" },
+];
 
 export default function BerandaForm({
   initialData,
 }: {
   initialData: ProfileFormData;
 }) {
+  const router = useRouter();
   const [form, setForm] = useState<ProfileFormData>(initialData);
+  const [savedSnapshot, setSavedSnapshot] = useState(() =>
+    JSON.stringify(initialData)
+  );
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
-    const ICON_OPTIONS = [
-    { value: "ShieldCheck", label: "Keamanan (Perisai)" },
-    { value: "MapPin", label: "Lokasi Strategis (Pin)" },
-    { value: "Home", label: "Hunian / Masjid (Rumah)" },
-    { value: "CalendarClock", label: "Sewa Fleksibel (Kalender)" },
-    { value: "Wifi", label: "Wi-Fi" },
-    { value: "Sparkles", label: "Bersih & Nyaman" },
-  ];
+  const isDirty = JSON.stringify(form) !== savedSnapshot;
 
-  function updateHighlight(index: number, field: keyof HighlightItem, val: string) {
+  function updateHighlight(
+    index: number,
+    field: keyof HighlightItem,
+    val: string
+  ) {
     const updated = form.highlights.map((item, i) =>
       i === index ? { ...item, [field]: val } : item
     );
     setForm({ ...form, highlights: updated });
   }
 
+  function updateAboutGallery(index: number, url: string) {
+    const updated = [...form.aboutGallery] as [string, string, string];
+    updated[index] = url;
+    setForm({ ...form, aboutGallery: updated });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    setStatus(null);
 
-    const res = await updateSiteProfile(form);
-    if (res.error) {
-      setStatus({ type: "err", msg: res.error });
-    } else {
-      setStatus({ type: "ok", msg: "Perubahan berhasil disimpan!" });
+    try {
+      const res = await updateSiteProfile(form);
+      if (res.error) {
+        setToast({
+          type: "error",
+          title: "Gagal menyimpan data",
+          message: res.error,
+        });
+      } else {
+        setSavedSnapshot(JSON.stringify(form));
+        setToast({
+          type: "success",
+          title: "Perubahan berhasil disimpan",
+          message: "Web profil sudah diperbarui.",
+        });
+        router.refresh();
+      }
+    } catch {
+      setToast({
+        type: "error",
+        title: "Gagal menyimpan data",
+        message: "Terjadi kesalahan koneksi saat menyimpan perubahan.",
+      });
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {status && (
-        <div
-          className={`rounded-lg px-4 py-3 text-sm border ${
-            status.type === "ok"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-red-50 border-red-200 text-red-700"
-          }`}
-        >
-          {status.msg}
-        </div>
-      )}
+      <ToastNotification toast={toast} onClose={() => setToast(null)} />
 
-      {/* Bagian 1: Beranda (Hero) */}
-      <section className="rounded-xl bg-white p-6 border border-stone-200 space-y-4">
-        <h2 className="text-lg font-semibold text-[#22302B]">1. Bagian Beranda (Hero)</h2>
+      {/* Header Halaman */}
+      <div className="space-y-2">
+        <h1 className="font-afacad font-bold text-[28px] sm:text-[36px] leading-[1.2] text-[#1A1A1A]">
+          Beranda &amp; Tentang Kami
+        </h1>
+        <p className="font-flux text-[15px] sm:text-[17px] leading-[24px] text-[#6B6A66]">
+          Atur foto utama, teks sambutan, profil kost, dan poin keunggulan.
+        </p>
+        {isDirty && (
+          <div className="rounded-[12px] bg-[#FEF7EC] border border-[#F7C873] px-4 py-2.5 font-flux text-[14px] text-[#9A5B13]">
+            Ada perubahan yang belum disimpan — tekan <strong>Simpan Perubahan</strong> di bagian bawah halaman agar tampil di landing page.
+          </div>
+        )}
+      </div>
 
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Nama Brand Kost</label>
-          <input
-            type="text"
-            value={form.brandName}
-            onChange={(e) => setForm({ ...form, brandName: e.target.value })}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
+      {/* Kartu 1: Bagian Beranda (Hero) */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-5">
+        <div className="flex items-center gap-3">
+          <img
+            src="/figma/cms-badge-hero.svg"
+            alt=""
+            className="size-[38px] shrink-0"
           />
+          <h2 className="font-afacad font-bold text-[20px] sm:text-[22px] text-[#1A1A1A]">
+            1. Bagian Beranda (Hero)
+          </h2>
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Headline Utama</label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Nama Brand Kost
+            </label>
+            <input
+              type="text"
+              required
+              value={form.brandName}
+              onChange={(e) => setForm({ ...form, brandName: e.target.value })}
+              className="w-full h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Teks Tombol Utama (CTA)
+            </label>
+            <input
+              type="text"
+              required
+              value={form.heroCtaText}
+              onChange={(e) =>
+                setForm({ ...form, heroCtaText: e.target.value })
+              }
+              className="w-full h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Headline Utama
+          </label>
           <input
             type="text"
+            required
             value={form.heroTitle}
             onChange={(e) => setForm({ ...form, heroTitle: e.target.value })}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            className="w-full h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
           />
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Subheadline / Deskripsi Singkat</label>
+        <div className="space-y-1.5">
+          <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Subheadline / Deskripsi Singkat
+          </label>
           <textarea
             rows={3}
+            required
             value={form.heroSubtitle}
-            onChange={(e) => setForm({ ...form, heroSubtitle: e.target.value })}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            onChange={(e) =>
+              setForm({ ...form, heroSubtitle: e.target.value })
+            }
+            className="w-full rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] py-3 font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
           />
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Teks Tombol Utama (CTA)</label>
-          <input
-            type="text"
-            value={form.heroCtaText}
-            onChange={(e) => setForm({ ...form, heroCtaText: e.target.value })}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-[18px]">
+          <ImageUploadField
+            compact
+            borderPreset="hero-arch"
+            label="Foto Utama Beranda (Hero)"
+            value={form.heroImageUrl}
+            onChange={(url) => setForm({ ...form, heroImageUrl: url })}
+          />
+
+          <ImageUploadField
+            compact
+            borderPreset="hero-kitchen"
+            label="Foto Dapur Utama (Hero)"
+            value={form.aboutImageUrl}
+            onChange={(url) => setForm({ ...form, aboutImageUrl: url })}
           />
         </div>
-
-        <ImageUploadField
-          label="Foto Utama Beranda (Hero)"
-          value={form.heroImageUrl}
-          onChange={(url) => setForm({ ...form, heroImageUrl: url })}
-        />
       </section>
 
-            {/* Bagian 2: Tentang Kami */}
-      <section className="rounded-xl bg-white p-6 border border-stone-200 space-y-4">
-        <h2 className="text-lg font-semibold text-[#22302B]">2. Bagian Tentang Kami</h2>
+      {/* Kartu 2: Bagian Tentang Kami */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-5">
+        <div className="flex items-center gap-3">
+          <img
+            src="/figma/cms-badge-tentang.svg"
+            alt=""
+            className="size-[38px] shrink-0"
+          />
+          <h2 className="font-afacad font-bold text-[20px] sm:text-[22px] text-[#1A1A1A]">
+            2. Bagian Tentang Kami
+          </h2>
+        </div>
 
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Judul Tentang Kami</label>
+        <div className="space-y-1.5">
+          <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Judul Tentang Kami
+          </label>
           <input
             type="text"
+            required
             value={form.aboutTitle}
             onChange={(e) => setForm({ ...form, aboutTitle: e.target.value })}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            className="w-full h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
           />
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">Deskripsi Profil Kost</label>
+        <div className="space-y-1.5">
+          <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Deskripsi Profil Kost
+          </label>
           <textarea
-            rows={4}
+            rows={3}
+            required
             value={form.aboutDescription}
-            onChange={(e) => setForm({ ...form, aboutDescription: e.target.value })}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            onChange={(e) =>
+              setForm({ ...form, aboutDescription: e.target.value })
+            }
+            className="w-full rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] py-3 font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
           />
         </div>
 
-        <ImageUploadField
-          label="Foto Pendukung Tentang Kami (Opsional)"
-          value={form.aboutImageUrl}
-          onChange={(url) => setForm({ ...form, aboutImageUrl: url })}
-        />
+        <div className="space-y-2.5">
+          <p className="font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Foto Bagian Tentang Kami (3 Foto)
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-[18px]">
+            <ImageUploadField
+              compact
+              borderPreset="about-card"
+              label="Foto 1 (Suasana Kamar)"
+              value={form.aboutGallery[0]}
+              onChange={(url) => updateAboutGallery(0, url)}
+            />
+            <ImageUploadField
+              compact
+              borderPreset="about-card"
+              label="Foto 2 (Kamar Mandi)"
+              value={form.aboutGallery[1]}
+              onChange={(url) => updateAboutGallery(1, url)}
+            />
+            <ImageUploadField
+              compact
+              borderPreset="about-card"
+              label="Foto 3 (Dapur / Area Umum)"
+              value={form.aboutGallery[2]}
+              onChange={(url) => updateAboutGallery(2, url)}
+            />
+          </div>
+        </div>
       </section>
 
-      {/* Bagian 3: 4 Poin Keunggulan */}
-      <section className="rounded-xl bg-white p-6 border border-stone-200 space-y-4">
-        <h2 className="text-lg font-semibold text-[#22302B]">3. Poin Keunggulan (3–4 Item)</h2>
+      {/* Kartu 3: Poin Keunggulan (3–4 Item) */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-5">
+        <div className="flex items-center gap-3">
+          <img
+            src="/figma/cms-badge-bintang.svg"
+            alt=""
+            className="size-[38px] shrink-0"
+          />
+          <h2 className="font-afacad font-bold text-[20px] sm:text-[22px] text-[#1A1A1A]">
+            3. Poin Keunggulan (3–4 Item)
+          </h2>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {form.highlights.map((item, idx) => (
-            <div key={idx} className="rounded-lg border border-stone-200 p-4 space-y-3 bg-stone-50">
-              <p className="text-xs font-semibold text-stone-500">Keunggulan #{idx + 1}</p>
+            <div
+              key={idx}
+              className="rounded-[16px] bg-[#F7F7F5] border border-[#E6E6E2] p-[19px] space-y-3"
+            >
+              <p className="font-flux font-bold text-[16px] text-[#1A1A1A]">
+                Keunggulan #{idx + 1}
+              </p>
 
-              <select
-                value={item.icon}
-                onChange={(e) => updateHighlight(idx, "icon", e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
-              >
-                {ICON_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div className="space-y-1">
+                <label className="block font-flux text-[14px] text-[#555555]">
+                  Ikon
+                </label>
+                <select
+                  value={item.icon}
+                  onChange={(e) => updateHighlight(idx, "icon", e.target.value)}
+                  className="w-full h-[46px] rounded-[12px] bg-white border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+                >
+                  {ICON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-              <input
-                type="text"
-                placeholder="Judul singkat (mis: Bebas Banjir)"
-                value={item.title}
-                onChange={(e) => updateHighlight(idx, "title", e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
-              />
+              <div className="space-y-1">
+                <label className="block font-flux text-[14px] text-[#555555]">
+                  Judul
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={item.title}
+                  onChange={(e) =>
+                    updateHighlight(idx, "title", e.target.value)
+                  }
+                  className="w-full h-[46px] rounded-[12px] bg-white border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+                />
+              </div>
 
-              <textarea
-                rows={2}
-                placeholder="Deskripsi singkat keunggulan"
-                value={item.description}
-                onChange={(e) => updateHighlight(idx, "description", e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
-              />
+              <div className="space-y-1">
+                <label className="block font-flux text-[14px] text-[#555555]">
+                  Deskripsi singkat
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={item.description}
+                  onChange={(e) =>
+                    updateHighlight(idx, "description", e.target.value)
+                  }
+                  className="w-full h-[46px] rounded-[12px] bg-white border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+                />
+              </div>
             </div>
           ))}
         </div>
       </section>
 
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-lg bg-[#5E7A5D] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#4c654b] disabled:opacity-60 cursor-pointer"
-      >
-        {saving ? "Menyimpan..." : "Simpan Perubahan"}
-      </button>
+      {/* Tombol Simpan Bawah (Full width di Mobile, Kanan di Desktop) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3 pt-1">
+        {isDirty && (
+          <p className="font-flux text-[14px] text-[#9A5B13]">
+            Perubahan belum disimpan ke landing page.
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full sm:w-auto h-[46px] px-[24px] rounded-full bg-[#F26A1B] hover:bg-[#e15e12] font-afacad font-medium text-[17px] text-white transition cursor-pointer disabled:opacity-60"
+        >
+          {saving ? "Menyimpan..." : "Simpan Perubahan"}
+        </button>
+      </div>
     </form>
   );
 }

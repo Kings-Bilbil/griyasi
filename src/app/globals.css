@@ -2,17 +2,25 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #22302b;
-  --brand-primary: #5e7a5d;
-  --brand-accent: #c97a4b;
-  --brand-cream: #fdf6ec;
+  --foreground: #1a1a1a;
+  --kost-orange: #f26a1b;
+  --kost-amber: #e07a1f;
+  --kost-dark: #2f2f2e;
+  --kost-forest: #2a3626;
+  --kost-olive: #435f3a;
+  --kost-sage: #a3b18a;
+  --kost-oat: #d7c3a1;
+  --kost-cream: #f6f2e8;
+  --kost-stone: #ededeb;
+  --kost-terracotta: #a84f2a;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-afacad), Arial, Helvetica, sans-serif;
+  --font-display: var(--font-afacad-flux), var(--font-afacad), Arial, sans-serif;
+  --font-jakarta: var(--font-jakarta), var(--font-afacad), Arial, sans-serif;
 }
 
 html {
@@ -22,5 +30,65 @@ html {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-afacad), Arial, Helvetica, sans-serif;
+}
+
+.font-afacad {
+  font-family: var(--font-afacad), Arial, sans-serif;
+}
+
+.font-flux {
+  font-family: var(--font-afacad-flux), var(--font-afacad), Arial, sans-serif;
+}
+
+.font-jakarta {
+  font-family: var(--font-jakarta), var(--font-afacad), Arial, sans-serif;
+}
+
+/* Marquee lembut 2 baris ulasan */
+@keyframes marquee-left {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes marquee-right {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.animate-marquee-left {
+  animation: marquee-left 42s linear infinite;
+}
+
+.animate-marquee-right {
+  animation: marquee-right 46s linear infinite;
+}
+
+.marquee-wrap:hover .animate-marquee-left,
+.marquee-wrap:hover .animate-marquee-right {
+  animation-play-state: paused;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-left,
+  .animate-marquee-right {
+    animation: none;
+  }
 }

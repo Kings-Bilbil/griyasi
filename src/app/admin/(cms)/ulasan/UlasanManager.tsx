@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Star, Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 import {
   saveTestimonial,
   toggleTestimonialPublish,
   deleteTestimonial,
 } from "./actions";
+import DeleteConfirmModal from "@/components/admin/DeleteConfirmModal";
+import ToastNotification, {
+  type ToastState,
+} from "@/components/admin/ToastNotification";
 
 export interface TestimonialItem {
   id: number;
@@ -25,8 +28,17 @@ export default function UlasanManager({ items }: { items: TestimonialItem[] }) {
   const [authorRole, setAuthorRole] = useState("");
   const [rating, setRating] = useState(5);
   const [content, setContent] = useState("");
-  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TestimonialItem | null>(
+    null
+  );
+  const [deleting, setDeleting] = useState(false);
+
+  const publishedCount = items.filter((i) => i.isPublished).length;
+  const hiddenCount = items.length - publishedCount;
 
   function startEdit(item: TestimonialItem) {
     setEditId(item.id);
@@ -34,7 +46,9 @@ export default function UlasanManager({ items }: { items: TestimonialItem[] }) {
     setAuthorRole(item.authorRole);
     setRating(item.rating);
     setContent(item.content);
-    setError("");
+    setFieldErrors({});
+    document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function resetForm() {
@@ -43,166 +57,380 @@ export default function UlasanManager({ items }: { items: TestimonialItem[] }) {
     setAuthorRole("");
     setRating(5);
     setContent("");
-    setError("");
+    setFieldErrors({});
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
-    setError("");
+    const errors: Record<string, string> = {};
 
-    const res = await saveTestimonial(editId, {
-      authorName,
-      authorRole,
-      rating,
-      content,
-      isPublished: true,
-    });
+    if (authorName.trim().length < 2) {
+      errors.authorName = "Nama penghuni minimal 2 karakter.";
+    }
+    if (authorRole.trim().length < 2) {
+      errors.authorRole = "Status penghuni wajib diisi.";
+    }
 
-    setSaving(false);
-    if (res.error) {
-      setError(res.error);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       return;
     }
 
-    resetForm();
-    router.refresh();
+    setFieldErrors({});
+    setSaving(true);
+
+    const editingItem = editId ? items.find((i) => i.id === editId) : null;
+    try {
+      const res = await saveTestimonial(editId, {
+        authorName: authorName.trim(),
+        authorRole: authorRole.trim(),
+        rating,
+        content: content.trim(),
+        isPublished: editingItem ? editingItem.isPublished : true,
+      });
+
+      if (res.error) {
+        setToast({
+          type: "error",
+          title: "Gagal menyimpan data",
+          message: res.error,
+        });
+        return;
+      }
+
+      setToast({
+        type: "success",
+        title: "Perubahan berhasil disimpan",
+        message: editId ? "Ulasan berhasil diperbarui." : "Ulasan baru ditambahkan.",
+      });
+      resetForm();
+      router.refresh();
+    } catch {
+      setToast({
+        type: "error",
+        title: "Gagal menyimpan data",
+        message: "Terjadi kesalahan koneksi saat menyimpan ulasan.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await deleteTestimonial(deleteTarget.id);
+
+      if (res.error) {
+        setToast({
+          type: "error",
+          title: "Gagal menghapus ulasan",
+          message: res.error,
+        });
+      } else {
+        setToast({
+          type: "success",
+          title: "Ulasan dihapus",
+          message: `Ulasan dari "${deleteTarget.authorName}" telah dihapus.`,
+        });
+        router.refresh();
+      }
+    } catch {
+      setToast({
+        type: "error",
+        title: "Gagal menghapus ulasan",
+        message: "Terjadi kesalahan koneksi saat menghapus ulasan.",
+      });
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
   }
 
   return (
     <div className="space-y-6">
+      <ToastNotification toast={toast} onClose={() => setToast(null)} />
+
+      <DeleteConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Hapus ulasan ini?"
+        description={`Ulasan dari "${deleteTarget?.authorName || ""}" akan dihapus dari daftar dan dari web profil. Tindakan ini tidak dapat dibatalkan.`}
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {/* Header Halaman */}
+      <div className="space-y-1">
+        <h1 className="font-afacad font-bold text-[28px] sm:text-[36px] leading-[1.2] text-[#1A1A1A]">
+          Kelola Ulasan Penghuni
+        </h1>
+        <p className="font-flux text-[15px] sm:text-[17px] leading-[24px] text-[#6B6A66]">
+          Tambah, ubah, sembunyikan, atau hapus testimoni dari penghuni kost.
+        </p>
+      </div>
+
+      {/* 3 Kartu Statistik */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-[20px] bg-[#E07A1F] text-white px-6 py-4 space-y-0.5">
+          <p className="font-flux text-[15px]">Total ulasan</p>
+          <p className="font-afacad font-bold text-[32px] leading-[36px]">
+            {items.length}
+          </p>
+          <p className="font-flux text-[15px] text-white/90">
+            dari penghuni dan tamu
+          </p>
+        </div>
+
+        <div className="rounded-[20px] bg-white px-6 py-4 space-y-0.5">
+          <p className="font-flux text-[15px] text-[#1A1A1A]">Tampil di web</p>
+          <p className="font-afacad font-bold text-[32px] leading-[36px] text-[#1A1A1A]">
+            {publishedCount}
+          </p>
+          <p className="font-flux text-[15px] text-[#555555]">
+            terlihat pengunjung
+          </p>
+        </div>
+
+        <div className="rounded-[20px] bg-white px-6 py-4 space-y-0.5">
+          <p className="font-flux text-[15px] text-[#1A1A1A]">Disembunyikan</p>
+          <p className="font-afacad font-bold text-[32px] leading-[36px] text-[#1A1A1A]">
+            {hiddenCount}
+          </p>
+          <p className="font-flux text-[15px] text-[#555555]">
+            tidak tampil di web
+          </p>
+        </div>
+      </div>
+
       {/* Form Tambah / Edit Ulasan */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl bg-white p-6 border border-stone-200 space-y-4"
+        className="rounded-[20px] bg-white p-5 sm:p-6 space-y-4"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[#22302B]">
+          <h2 className="font-afacad font-bold text-[22px] text-[#1A1A1A]">
             {editId ? "Edit Ulasan" : "Tambah Ulasan Baru"}
           </h2>
           {editId && (
             <button
               type="button"
               onClick={resetForm}
-              className="text-xs text-stone-500 hover:text-stone-800 cursor-pointer"
+              className="font-flux font-semibold text-[14px] text-[#C2410C] hover:underline cursor-pointer"
             >
               Batal Edit
             </button>
           )}
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Nama
+            </label>
+            <input
+              type="text"
+              placeholder="Rina"
+              value={authorName}
+              onChange={(e) => setAuthorName(e.target.value)}
+              className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
+                fieldErrors.authorName
+                  ? "bg-[#FEF3F2] border border-[#D92D20]"
+                  : "bg-[#FAFAF8] border border-[#E2E2E0] focus:border-[#F26A1B]"
+              }`}
+            />
+            {fieldErrors.authorName && (
+              <p className="font-flux text-[14px] text-[#D92D20]">
+                {fieldErrors.authorName}
+              </p>
+            )}
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <input
-            type="text"
-            required
-            placeholder="Nama / Inisial (mis: Rina)"
-            value={authorName}
-            onChange={(e) => setAuthorName(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Status (mis: Mahasiswi)"
-            value={authorRole}
-            onChange={(e) => setAuthorRole(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-          <select
-            value={rating}
-            onChange={(e) => setRating(Number(e.target.value))}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 bg-white"
-          >
-            {[5, 4, 3, 2, 1].map((n) => (
-              <option key={n} value={n}>
-                {n} Bintang
-              </option>
-            ))}
-          </select>
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Status
+            </label>
+            <input
+              type="text"
+              placeholder="Mahasiswi"
+              value={authorRole}
+              onChange={(e) => setAuthorRole(e.target.value)}
+              className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
+                fieldErrors.authorRole
+                  ? "bg-[#FEF3F2] border border-[#D92D20]"
+                  : "bg-[#FAFAF8] border border-[#E2E2E0] focus:border-[#F26A1B]"
+              }`}
+            />
+            {fieldErrors.authorRole && (
+              <p className="font-flux text-[14px] text-[#D92D20]">
+                {fieldErrors.authorRole}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+              Rating
+            </label>
+            <select
+              value={rating}
+              onChange={(e) => setRating(Number(e.target.value))}
+              className="w-full h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+            >
+              {[5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>
+                  {n} Bintang
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <textarea
-          rows={3}
-          required
-          placeholder="Tulis komentar singkat pengalaman tinggal di Griya SI..."
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-        />
+        <div className="space-y-1.5">
+          <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Komentar (Opsional)
+          </label>
+          <textarea
+            rows={3}
+            placeholder="Kosongkan jika hanya rating tanpa ulasan tertulis..."
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            className={`w-full rounded-[12px] px-[14px] py-3 font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
+              fieldErrors.content
+                ? "bg-[#FEF3F2] border border-[#D92D20]"
+                : "bg-[#FAFAF8] border border-[#E2E2E0] focus:border-[#F26A1B]"
+            }`}
+          />
+          {fieldErrors.content && (
+            <p className="font-flux text-[14px] text-[#D92D20]">
+              {fieldErrors.content}
+            </p>
+          )}
+        </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-lg bg-[#5E7A5D] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4c654b] disabled:opacity-60 cursor-pointer"
-        >
-          {saving ? "Menyimpan..." : editId ? "Update Ulasan" : "Simpan Ulasan"}
-        </button>
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full sm:w-[174px] h-[46px] rounded-[12px] bg-[#E07A1F] hover:bg-[#cc6b16] font-afacad font-medium text-[17px] text-white transition cursor-pointer disabled:opacity-60"
+          >
+            {saving ? "Menyimpan..." : editId ? "Update Ulasan" : "Simpan Ulasan"}
+          </button>
+        </div>
       </form>
 
       {/* Daftar Ulasan */}
-      <div className="space-y-3">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className={`rounded-xl bg-white p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-              item.isPublished ? "border-stone-200" : "border-stone-200 opacity-60"
-            }`}
-          >
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-sm text-[#22302B]">
-                  {item.authorName} — {item.authorRole}
-                </span>
-                <span className="inline-flex items-center gap-0.5 text-amber-500 text-xs">
-                  {Array.from({ length: item.rating }).map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
-                  ))}
-                </span>
-                {!item.isPublished && (
-                  <span className="text-[11px] bg-stone-200 text-stone-600 px-2 py-0.5 rounded-full">
-                    Disembunyikan
-                  </span>
-                )}
-              </div>
-              <p className="text-sm text-stone-600">&ldquo;{item.content}&rdquo;</p>
-            </div>
+      <section className="rounded-[20px] bg-white p-5 sm:p-6 space-y-3">
+        <h2 className="font-afacad font-bold text-[22px] text-[#1A1A1A]">
+          Daftar Ulasan ({items.length})
+        </h2>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                title={item.isPublished ? "Sembunyikan" : "Tampilkan"}
-                onClick={async () => {
-                  await toggleTestimonialPublish(item.id, item.isPublished);
-                  router.refresh();
-                }}
-                className="p-2 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 cursor-pointer"
+        <div className="divide-y divide-[#E2E2E0]">
+          {items.map((item) => {
+            const initial = (item.authorName.trim()[0] || "U").toUpperCase();
+            const stars = "★".repeat(Math.max(1, Math.min(5, item.rating)));
+
+            return (
+              <div
+                key={item.id}
+                className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
-                {item.isPublished ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => startEdit(item)}
-                className="p-2 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 cursor-pointer"
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!confirm("Hapus ulasan ini?")) return;
-                  await deleteTestimonial(item.id);
-                  router.refresh();
-                }}
-                className="p-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+                <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                  <div className="size-[44px] rounded-full bg-[#E07A1F] text-white font-afacad font-semibold text-[16px] flex items-center justify-center shrink-0">
+                    {initial}
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <p className="font-flux text-[16px]">
+                      <span className="font-semibold text-[#1A1A1A]">
+                        {item.authorName}
+                      </span>{" "}
+                      <span className="text-[#6B6A66]">— {item.authorRole}</span>
+                    </p>
+                    <p className="font-afacad text-[18px] leading-none text-[#E07A1F]">
+                      {stars}
+                    </p>
+                    <p className="font-flux text-[16px] leading-[22px] text-[#555555]">
+                      {item.content.trim() ? (
+                        <>&ldquo;{item.content}&rdquo;</>
+                      ) : (
+                        <span className="italic text-[#8A8984]">
+                          Tanpa ulasan tertulis
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap lg:flex-col lg:items-end justify-between gap-2.5 shrink-0">
+                  <span
+                    className={`inline-flex items-center px-3 py-1 rounded-full font-flux font-semibold text-[14px] ${
+                      item.isPublished
+                        ? "bg-[#E6F4EA] text-[#15803D]"
+                        : "bg-[#EDEDEB] text-[#6B6A66]"
+                    }`}
+                  >
+                    {item.isPublished ? "Tampil" : "Disembunyikan"}
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await toggleTestimonialPublish(
+                            item.id,
+                            item.isPublished
+                          );
+                          if (res.error) {
+                            setToast({
+                              type: "error",
+                              title: "Gagal mengubah status ulasan",
+                              message: res.error,
+                            });
+                            return;
+                          }
+                          setToast({
+                            type: "success",
+                            title: "Status ulasan diperbarui",
+                            message: item.isPublished
+                              ? "Ulasan disembunyikan dari web."
+                              : "Ulasan ditampilkan di web.",
+                          });
+                          router.refresh();
+                        } catch {
+                          setToast({
+                            type: "error",
+                            title: "Gagal mengubah status ulasan",
+                            message: "Terjadi kesalahan koneksi.",
+                          });
+                        }
+                      }}
+                      className="h-[36px] px-3 rounded-[10px] border border-[#E2E2E0] bg-white hover:bg-[#FAFAF8] font-flux text-[14px] text-[#1A1A1A] transition cursor-pointer"
+                    >
+                      {item.isPublished ? "Sembunyikan" : "Tampilkan"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(item)}
+                      className="h-[36px] px-3 rounded-[10px] border border-[#E2E2E0] bg-white hover:bg-[#FAFAF8] font-flux text-[14px] text-[#1A1A1A] transition cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(item)}
+                      className="h-[36px] px-3 rounded-[10px] border border-[#E2E2E0] bg-white hover:bg-[#FEF3F2] font-flux text-[14px] text-[#D92D20] transition cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Upload, Star, Trash2, ArrowLeft, ArrowRight } from "lucide-react";
+import { Crop } from "lucide-react";
+import ImageCropModal from "@/components/admin/ImageCropModal";
 
 export interface RoomImageItem {
   imageUrl: string;
@@ -20,37 +21,82 @@ export default function MultiImageUploader({
 }: MultiImageUploaderProps) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [cropState, setCropState] = useState<{
+    src: string;
+    replaceIndex: number | null;
+  } | null>(null);
 
-  // 1. Unggah 1 atau beberapa foto sekaligus
+  async function uploadSingleFile(file: File): Promise<string> {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await fetch("/api/media/upload", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || "Gunakan gambar JPG, PNG, atau WEBP.");
+    }
+
+    return data.url as string;
+  }
+
   async function handleFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
+    e.target.value = "";
     if (files.length === 0) return;
 
     setError("");
+
+    if (files.length === 1) {
+      const file = files[0];
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        setError(`File "${file.name}" ditolak. Gunakan JPG, PNG, atau WEBP.`);
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        setError(`File "${file.name}" terlalu besar. Maksimal 5 MB.`);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setCropState({ src: reader.result, replaceIndex: null });
+        } else {
+          setError("Gagal membaca pratinjau file gambar.");
+        }
+      };
+      reader.onerror = () => {
+        setError("Gagal membaca file gambar dari perangkat.");
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
     setUploading(true);
     const added: RoomImageItem[] = [];
 
     try {
       for (const file of files) {
-        const formData = new FormData();
-        formData.append("file", file);
-
-        const res = await fetch("/api/media/upload", {
-          method: "POST",
-          body: formData,
-        });
-        const data = await res.json();
-
-        if (!res.ok) {
-          setError(data.error || "Sebagian foto gagal diunggah.");
-          continue;
+        try {
+          const url = await uploadSingleFile(file);
+          added.push({
+            imageUrl: url,
+            altText: "",
+            isCover: images.length === 0 && added.length === 0,
+          });
+        } catch (err) {
+          setError(
+            `File "${file.name}" ditolak. ${
+              err instanceof Error
+                ? err.message
+                : "Gunakan gambar JPG, PNG, atau WEBP."
+            }`
+          );
         }
-
-        added.push({
-          imageUrl: data.url,
-          altText: "",
-          isCover: images.length === 0 && added.length === 0,
-        });
       }
 
       if (added.length > 0) {
@@ -58,25 +104,43 @@ export default function MultiImageUploader({
       }
     } finally {
       setUploading(false);
-      e.target.value = "";
     }
   }
 
-  // 2. Tandai 1 foto sebagai Cover (Foto Utama)
+  async function handleCropConfirm(croppedFile: File) {
+    if (!cropState) return;
+    setError("");
+    setUploading(true);
+
+    try {
+      const url = await uploadSingleFile(croppedFile);
+
+      if (cropState.replaceIndex === null) {
+        onChange([
+          ...images,
+          {
+            imageUrl: url,
+            altText: "",
+            isCover: images.length === 0,
+          },
+        ]);
+      } else {
+        const idx = cropState.replaceIndex;
+        onChange(
+          images.map((img, i) => (i === idx ? { ...img, imageUrl: url } : img))
+        );
+      }
+
+      setCropState(null);
+    } finally {
+      setUploading(false);
+    }
+  }
+
   function setCover(index: number) {
     onChange(images.map((img, i) => ({ ...img, isCover: i === index })));
   }
 
-  // 3. Geser urutan foto (kiri = -1, kanan = +1)
-  function moveImage(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= images.length) return;
-    const copy = [...images];
-    [copy[index], copy[target]] = [copy[target], copy[index]];
-    onChange(copy);
-  }
-
-  // 4. Hapus foto (jika yang dihapus adalah cover, foto pertama otomatis jadi cover)
   function removeImage(index: number) {
     const next = images.filter((_, i) => i !== index);
     if (next.length > 0 && !next.some((img) => img.isCover)) {
@@ -85,15 +149,100 @@ export default function MultiImageUploader({
     onChange(next);
   }
 
+  const coverIndex = images.findIndex((img) => img.isCover);
+  const effectiveCoverIndex = coverIndex >= 0 ? coverIndex : 0;
+  const coverImage = images[effectiveCoverIndex];
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <label className="text-sm font-medium text-stone-700">
-          Foto Kamar ({images.length} foto)
-        </label>
-        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium text-stone-700 hover:bg-stone-50 cursor-pointer">
-          <Upload className="w-3.5 h-3.5" />
-          <span>{uploading ? "Mengunggah..." : "Tambah Foto"}</span>
+    <div className="space-y-4">
+      {coverImage && (
+        <div className="rounded-[16px] bg-[#EDEDEB] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-flux font-semibold text-[14px] text-[#1A1A1A]">
+              Pratinjau Foto Sampul (Sesuai Border Landing Page)
+            </p>
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() =>
+                setCropState({
+                  src: coverImage.imageUrl,
+                  replaceIndex: effectiveCoverIndex,
+                })
+              }
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[#F26A1B]/40 bg-[#FEF0E7] hover:bg-[#FDE2D1] font-flux font-semibold text-[13px] text-[#C2410C] transition cursor-pointer disabled:opacity-50"
+            >
+              <Crop className="size-3.5" />
+              <span>Sesuaikan Posisi Sampul</span>
+            </button>
+          </div>
+
+          <div className="w-full max-w-[420px] aspect-[2/1] rounded-t-[24px] rounded-b-[12px] overflow-hidden bg-[#DEDEDA] shadow-xs">
+            <img
+              src={coverImage.imageUrl}
+              alt={coverImage.altText || "Pratinjau sampul kamar"}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-[14px]">
+        {images.map((img, idx) => (
+          <div
+            key={`${img.imageUrl}-${idx}`}
+            onClick={() => setCover(idx)}
+            title="Klik untuk jadikan sampul"
+            className={`relative h-[104px] rounded-[12px] bg-[#D9D9D6] overflow-hidden cursor-pointer group ${
+              img.isCover ? "ring-2 ring-[#F26A1B]" : ""
+            }`}
+          >
+            <img
+              src={img.imageUrl}
+              alt={img.altText || `Foto kamar ${idx + 1}`}
+              className="w-full h-full object-cover"
+            />
+
+            {img.isCover ? (
+              <span className="absolute left-[10px] top-[10px] h-[24px] px-2.5 rounded-[12px] bg-[#F26A1B] text-white font-flux font-bold text-[13px] flex items-center justify-center">
+                Sampul
+              </span>
+            ) : (
+              <span className="absolute left-[10px] top-[10px] h-[24px] px-2 rounded-[12px] bg-black/55 text-white font-flux text-[12px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                Jadikan Sampul
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setCropState({ src: img.imageUrl, replaceIndex: idx });
+              }}
+              aria-label="Sesuaikan posisi foto"
+              className="absolute left-[10px] bottom-[8px] h-[22px] px-2 rounded-[8px] bg-black/65 hover:bg-[#F26A1B] text-white font-flux text-[11px] inline-flex items-center gap-1 transition cursor-pointer"
+            >
+              <Crop className="size-3" />
+              <span>Sesuaikan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                removeImage(idx);
+              }}
+              aria-label="Hapus foto"
+              className="absolute right-[10px] top-[10px] size-[22px] rounded-full bg-[#555555] hover:bg-[#D92D20] text-white flex items-center justify-center text-[16px] leading-none transition cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+
+        {/* Kotak Upload Putus-Putus */}
+        <label className="h-[104px] rounded-[12px] bg-[#FAFAF8] border border-dashed border-[#B6B6B0] hover:border-[#F26A1B] hover:bg-[#FEF0E7]/30 flex items-center justify-center font-flux font-semibold text-[16px] text-[#555555] transition cursor-pointer">
+          <span>{uploading ? "Mengunggah..." : "+ Upload"}</span>
           <input
             type="file"
             multiple
@@ -105,70 +254,19 @@ export default function MultiImageUploader({
         </label>
       </div>
 
-      {error && <p className="text-xs text-red-600">{error}</p>}
-
-      {images.length === 0 ? (
-        <p className="text-xs text-stone-400 italic">
-          Belum ada foto. Klik &quot;Tambah Foto&quot; untuk mengunggah minimal 1 foto.
+      {error && (
+        <p className="font-flux text-[14px] leading-[20px] text-[#B42318]">
+          {error}
         </p>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {images.map((img, idx) => (
-            <div
-              key={`${img.imageUrl}-${idx}`}
-              className={`rounded-lg border p-2 bg-stone-50 space-y-2 ${
-                img.isCover ? "border-[#5E7A5D] ring-1 ring-[#5E7A5D]" : "border-stone-200"
-              }`}
-            >
-              <img
-                src={img.imageUrl}
-                alt={img.altText || `Foto ${idx + 1}`}
-                className="w-full h-24 object-cover rounded"
-              />
-              <div className="flex items-center justify-between gap-1">
-                <button
-                  type="button"
-                  onClick={() => setCover(idx)}
-                  title="Jadikan Foto Utama"
-                  className={`flex items-center gap-1 text-xs px-1.5 py-1 rounded cursor-pointer ${
-                    img.isCover
-                      ? "bg-[#5E7A5D] text-white"
-                      : "bg-white text-stone-600 border border-stone-200"
-                  }`}
-                >
-                  <Star className="w-3 h-3" />
-                  <span>{img.isCover ? "Utama" : "Cover"}</span>
-                </button>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => moveImage(idx, -1)}
-                    disabled={idx === 0}
-                    className="p-1 text-stone-500 hover:text-stone-900 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveImage(idx, 1)}
-                    disabled={idx === images.length - 1}
-                    className="p-1 text-stone-500 hover:text-stone-900 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeImage(idx)}
-                    className="p-1 text-red-500 hover:text-red-700 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
       )}
+
+      <ImageCropModal
+        open={Boolean(cropState)}
+        imageSrc={cropState?.src ?? null}
+        preset="room-card"
+        onCancel={() => setCropState(null)}
+        onConfirm={handleCropConfirm}
+      />
     </div>
   );
 }

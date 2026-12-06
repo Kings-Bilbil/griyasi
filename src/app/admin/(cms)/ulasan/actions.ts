@@ -1,55 +1,89 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { CMS_TAGS } from "@/lib/cms-cache";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { testimonialSchema } from "@/lib/validations/cms";
 
 export async function saveTestimonial(id: number | null, input: unknown) {
   const session = await getAdminSession();
-  if (!session) return { error: "Unauthorized" };
+  if (!session) return { error: "Sesi habis, silakan login kembali." };
+
+  if (id !== null && (!Number.isInteger(id) || id <= 0)) {
+    return { error: "ID ulasan tidak valid." };
+  }
 
   const parsed = testimonialSchema.safeParse(input);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message || "Data ulasan tidak valid." };
   }
 
-  if (id) {
-    await prisma.testimonial.update({
-      where: { id },
-      data: parsed.data,
-    });
-  } else {
-    await prisma.testimonial.create({
-      data: parsed.data,
-    });
-  }
+  try {
+    if (id) {
+      await prisma.testimonial.update({
+        where: { id },
+        data: parsed.data,
+      });
+    } else {
+      await prisma.testimonial.create({
+        data: parsed.data,
+      });
+    }
 
-  revalidatePath("/");
-  revalidatePath("/admin/ulasan");
-  return { success: true };
+    updateTag(CMS_TAGS.testimonials);
+    updateTag(CMS_TAGS.publicHome);
+    revalidatePath("/");
+    revalidatePath("/admin/ulasan");
+    return { success: true };
+  } catch (error) {
+    console.error("saveTestimonial error:", error);
+    return { error: "Gagal menyimpan ulasan." };
+  }
 }
 
 export async function toggleTestimonialPublish(id: number, current: boolean) {
   const session = await getAdminSession();
-  if (!session) return { error: "Unauthorized" };
+  if (!session) return { error: "Sesi habis, silakan login kembali." };
 
-  await prisma.testimonial.update({
-    where: { id },
-    data: { isPublished: !current },
-  });
+  if (!Number.isInteger(id) || id <= 0 || typeof current !== "boolean") {
+    return { error: "Parameter ulasan tidak valid." };
+  }
 
-  revalidatePath("/");
-  revalidatePath("/admin/ulasan");
-  return { success: true };
+  try {
+    await prisma.testimonial.update({
+      where: { id },
+      data: { isPublished: !current },
+    });
+
+    updateTag(CMS_TAGS.testimonials);
+    updateTag(CMS_TAGS.publicHome);
+    revalidatePath("/");
+    revalidatePath("/admin/ulasan");
+    return { success: true };
+  } catch (error) {
+    console.error("toggleTestimonialPublish error:", error);
+    return { error: "Gagal mengubah status ulasan." };
+  }
 }
 
 export async function deleteTestimonial(id: number) {
   const session = await getAdminSession();
-  if (!session) return { error: "Unauthorized" };
+  if (!session) return { error: "Sesi habis, silakan login kembali." };
 
-  await prisma.testimonial.delete({ where: { id } });
-  revalidatePath("/");
-  revalidatePath("/admin/ulasan");
-  return { success: true };
+  if (!Number.isInteger(id) || id <= 0) {
+    return { error: "ID ulasan tidak valid." };
+  }
+
+  try {
+    await prisma.testimonial.delete({ where: { id } });
+    updateTag(CMS_TAGS.testimonials);
+    updateTag(CMS_TAGS.publicHome);
+    revalidatePath("/");
+    revalidatePath("/admin/ulasan");
+    return { success: true };
+  } catch (error) {
+    console.error("deleteTestimonial error:", error);
+    return { error: "Gagal menghapus ulasan." };
+  }
 }

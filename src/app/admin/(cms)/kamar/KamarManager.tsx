@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2 } from "lucide-react";
 import { deleteRoom, createFacility, deleteFacility } from "./actions";
 import RoomForm, { type FacilityOption, type RoomData } from "./RoomForm";
 import { formatRupiah } from "@/lib/utils/format";
+import DeleteConfirmModal from "@/components/admin/DeleteConfirmModal";
+import ToastNotification, {
+  type ToastState,
+} from "@/components/admin/ToastNotification";
 
 export default function KamarManager({
   rooms,
@@ -18,107 +21,272 @@ export default function KamarManager({
   const [editingRoom, setEditingRoom] = useState<RoomData | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  // State form kecil untuk tambah Master Fasilitas
+  const [activeTab, setActiveTab] = useState<"KAMAR" | "BERSAMA">("KAMAR");
   const [newFacName, setNewFacName] = useState("");
-  const [newFacScope, setNewFacScope] = useState<"KAMAR" | "BERSAMA">("KAMAR");
+  const [addingFac, setAddingFac] = useState(false);
+
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: "room"; id: number; name: string }
+    | { kind: "facility"; id: number; name: string }
+    | null
+  >(null);
+  const [deleting, setDeleting] = useState(false);
 
   const roomFacilities = facilities.filter((f) => f.scope === "KAMAR");
+  const sharedFacilities = facilities.filter((f) => f.scope === "BERSAMA");
+  const visibleFacilities =
+    activeTab === "KAMAR" ? roomFacilities : sharedFacilities;
 
-  async function handleDeleteRoom(id: number, name: string) {
-    if (!confirm(`Hapus tipe kamar "${name}" beserta semua fotonya?`)) return;
-    await deleteRoom(id);
-    router.refresh();
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+
+    try {
+      if (deleteTarget.kind === "room") {
+        const res = await deleteRoom(deleteTarget.id);
+        if (res.error) {
+          setToast({
+            type: "error",
+            title: "Gagal menghapus kamar",
+            message: res.error,
+          });
+        } else {
+          setToast({
+            type: "success",
+            title: "Tipe kamar dihapus",
+            message: `"${deleteTarget.name}" telah dihapus.`,
+          });
+        }
+      } else {
+        const res = await deleteFacility(deleteTarget.id);
+        if (res.error) {
+          setToast({
+            type: "error",
+            title: "Gagal menghapus fasilitas",
+            message: res.error,
+          });
+        } else {
+          setToast({
+            type: "success",
+            title: "Fasilitas dihapus",
+            message: `"${deleteTarget.name}" telah dihapus.`,
+          });
+        }
+      }
+      router.refresh();
+    } catch {
+      setToast({
+        type: "error",
+        title: "Gagal memproses permintaan",
+        message: "Terjadi kesalahan koneksi saat menghapus data.",
+      });
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
   }
 
   async function handleAddFacility(e: React.FormEvent) {
     e.preventDefault();
     if (!newFacName.trim()) return;
-    await createFacility(newFacName, "Check", newFacScope);
-    setNewFacName("");
-    router.refresh();
+    setAddingFac(true);
+    try {
+      const res = await createFacility(newFacName, "Check", activeTab);
+
+      if (res.error) {
+        setToast({
+          type: "error",
+          title: "Gagal menambah fasilitas",
+          message: res.error,
+        });
+        return;
+      }
+
+      setNewFacName("");
+      setToast({
+        type: "success",
+        title: "Fasilitas ditambahkan",
+        message: `Fasilitas "${newFacName.trim()}" siap digunakan.`,
+      });
+      router.refresh();
+    } catch {
+      setToast({
+        type: "error",
+        title: "Gagal menambah fasilitas",
+        message: "Terjadi kesalahan koneksi saat menambah fasilitas.",
+      });
+    } finally {
+      setAddingFac(false);
+    }
   }
 
-  async function handleDeleteFacility(id: number) {
-    if (!confirm("Hapus fasilitas ini?")) return;
-    await deleteFacility(id);
-    router.refresh();
-  }
-
-  // Jika sedang Tambah atau Edit kamar, tampilkan RoomForm
   if (showCreateForm || editingRoom) {
     return (
-      <RoomForm
-        room={editingRoom}
-        roomFacilities={roomFacilities}
-        onDone={() => {
-          setShowCreateForm(false);
-          setEditingRoom(null);
-          router.refresh();
-        }}
-      />
+      <>
+        <ToastNotification toast={toast} onClose={() => setToast(null)} />
+        <RoomForm
+          room={editingRoom}
+          roomFacilities={roomFacilities}
+          onSuccessToast={(msg) =>
+            setToast({
+              type: "success",
+              title: "Perubahan berhasil disimpan",
+              message: msg,
+            })
+          }
+          onDone={() => {
+            setShowCreateForm(false);
+            setEditingRoom(null);
+            router.refresh();
+          }}
+        />
+      </>
     );
   }
 
+  const roomNamesSummary =
+    rooms
+      .slice(0, 2)
+      .map((r) => r.name.replace(/\s*\(.*?\)/g, ""))
+      .join(" dan ") || "Belum ada tipe kamar";
+
   return (
-    <div className="space-y-8">
-      {/* Bagian 1: Daftar Tipe Kamar */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-[#22302B]">
-            Daftar Tipe Kamar ({rooms.length})
-          </h2>
-          <button
-            type="button"
-            onClick={() => setShowCreateForm(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#5E7A5D] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4c654b] cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Kamar</span>
-          </button>
+    <div className="space-y-6">
+      <ToastNotification toast={toast} onClose={() => setToast(null)} />
+
+      <DeleteConfirmModal
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget?.kind === "room"
+            ? "Hapus tipe kamar?"
+            : "Hapus fasilitas?"
+        }
+        description={
+          deleteTarget?.kind === "room"
+            ? `"${deleteTarget.name}" akan dihapus dari daftar dan dari web profil. Tindakan ini tidak dapat dibatalkan.`
+            : `Fasilitas "${deleteTarget?.name || ""}" akan dihapus dari daftar.`
+        }
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {/* Header Halaman */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-afacad font-bold text-[28px] sm:text-[36px] leading-[1.2] text-[#1A1A1A]">
+            Tipe Kamar &amp; Fasilitas
+          </h1>
+          <p className="font-flux text-[15px] sm:text-[17px] leading-[24px] text-[#6B6A66]">
+            Kelola tipe kamar, harga sewa, multi-foto, serta fasilitas kamar &amp; bersama.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <button
+          type="button"
+          onClick={() => setShowCreateForm(true)}
+          className="inline-flex items-center justify-center h-[44px] px-[22px] rounded-full bg-[#F26A1B] hover:bg-[#e15e12] font-afacad font-medium text-[17px] text-white transition cursor-pointer w-full sm:w-auto shrink-0"
+        >
+          + Tambah Kamar
+        </button>
+      </div>
+
+      {/* 3 Kartu Statistik */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-[20px] bg-[#F26A1B] text-white p-5 space-y-1">
+          <p className="font-flux text-[15px]">Tipe kamar</p>
+          <p className="font-afacad font-bold text-[36px] sm:text-[40px] leading-[46px]">
+            {rooms.length}
+          </p>
+          <p className="font-flux text-[14px] text-white/90 truncate">
+            {roomNamesSummary}
+          </p>
+        </div>
+
+        <div className="rounded-[20px] bg-white p-5 space-y-1">
+          <p className="font-flux text-[15px] text-[#555555]">Fasilitas kamar</p>
+          <p className="font-afacad font-bold text-[36px] sm:text-[40px] leading-[46px] text-[#1A1A1A]">
+            {roomFacilities.length}
+          </p>
+          <p className="font-flux text-[14px] text-[#555555]">item terdaftar</p>
+        </div>
+
+        <div className="rounded-[20px] bg-white p-5 space-y-1">
+          <p className="font-flux text-[15px] text-[#555555]">
+            Fasilitas bersama
+          </p>
+          <p className="font-afacad font-bold text-[36px] sm:text-[40px] leading-[46px] text-[#1A1A1A]">
+            {sharedFacilities.length}
+          </p>
+          <p className="font-flux text-[14px] text-[#555555]">item terdaftar</p>
+        </div>
+      </div>
+
+      {/* Daftar Tipe Kamar */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-4">
+        <h2 className="font-afacad font-bold text-[21px] text-[#1A1A1A]">
+          Daftar Tipe Kamar ({rooms.length})
+        </h2>
+
+        <div className="divide-y divide-[#E2E2E0]">
           {rooms.map((room) => {
-            const cover = room.images.find((i) => i.isCover) || room.images[0];
+            const cover =
+              room.images.find((i) => i.isCover) || room.images[0];
             return (
               <div
                 key={room.id}
-                className="rounded-xl bg-white border border-stone-200 overflow-hidden flex flex-col"
+                className="py-4 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center gap-4"
               >
-                {cover && (
-                  <img
-                    src={cover.imageUrl}
-                    alt={room.name}
-                    className="w-full h-44 object-cover"
-                  />
-                )}
-                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                  <div>
-                    <h3 className="font-bold text-[#22302B]">{room.name}</h3>
-                    <p className="text-xs text-stone-500">
-                      Ukuran {room.roomSize} • {room.images.length} foto
-                    </p>
-                    <p className="mt-1 text-base font-bold text-[#5E7A5D]">
-                      {formatRupiah(room.priceMonthly)} / bulan
-                    </p>
+                <div className="flex items-center gap-4 flex-1 min-w-0">
+                  <div className="w-[88px] sm:w-[96px] h-[68px] sm:h-[72px] rounded-[12px] bg-[#D9D9D5] overflow-hidden shrink-0">
+                    {cover && (
+                      <img
+                        src={cover.imageUrl}
+                        alt={room.name}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-stone-100">
+                  <div className="min-w-0">
+                    <h3 className="font-afacad font-bold text-[19px] leading-[26px] text-[#1A1A1A] truncate">
+                      {room.name}
+                    </h3>
+                    <p className="font-flux text-[15px] text-[#555555]">
+                      Ukuran {room.roomSize} • {room.images.length} foto
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-4">
+                  <p className="font-afacad text-[15px] text-[#555555] whitespace-nowrap">
+                    <span className="font-bold text-[19px] text-[#F26A1B]">
+                      {formatRupiah(room.priceMonthly)}
+                    </span>{" "}
+                    / bulan
+                  </p>
+
+                  <div className="flex items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => setEditingRoom(room)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 cursor-pointer"
+                      className="h-[42px] sm:h-[46px] px-[18px] rounded-[12px] border border-[#E2E2E0] bg-white hover:bg-[#FAFAF8] font-flux font-semibold text-[15px] text-[#1A1A1A] transition cursor-pointer"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit</span>
+                      Edit
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteRoom(room.id, room.name)}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+                      onClick={() =>
+                        setDeleteTarget({
+                          kind: "room",
+                          id: room.id,
+                          name: room.name,
+                        })
+                      }
+                      className="h-[42px] sm:h-[46px] px-[18px] rounded-[12px] border border-[#E2E2E0] bg-white hover:bg-[#FEF3F2] font-flux font-semibold text-[15px] text-[#C62828] transition cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus</span>
+                      Hapus
                     </button>
                   </div>
                 </div>
@@ -128,52 +296,80 @@ export default function KamarManager({
         </div>
       </section>
 
-      {/* Bagian 2: Kelola Master Fasilitas (Kamar & Bersama) */}
-      <section className="rounded-xl bg-white p-6 border border-stone-200 space-y-4">
-        <h2 className="text-lg font-semibold text-[#22302B]">
-          Kelola Fasilitas Kamar & Bersama
+      {/* Kelola Fasilitas Kamar & Bersama */}
+      <section className="rounded-[20px] bg-white p-5 sm:p-[26px] space-y-5">
+        <h2 className="font-afacad font-bold text-[21px] text-[#1A1A1A]">
+          Kelola Fasilitas Kamar &amp; Bersama
         </h2>
 
-        <form onSubmit={handleAddFacility} className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            value={newFacName}
-            onChange={(e) => setNewFacName(e.target.value)}
-            placeholder="Tambah fasilitas (mis: Kulkas, CCTV 24 Jam)"
-            className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900"
-          />
-          <select
-            value={newFacScope}
-            onChange={(e) => setNewFacScope(e.target.value as "KAMAR" | "BERSAMA")}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 bg-white"
-          >
-            <option value="KAMAR">Fasilitas Kamar</option>
-            <option value="BERSAMA">Fasilitas Bersama</option>
-          </select>
+        {/* Tab Pill */}
+        <div className="flex flex-wrap gap-2.5">
           <button
-            type="submit"
-            className="rounded-lg bg-[#22302B] px-4 py-2 text-sm font-medium text-white hover:bg-black cursor-pointer"
+            type="button"
+            onClick={() => setActiveTab("KAMAR")}
+            className={`h-[44px] px-[18px] rounded-full font-flux font-semibold text-[16px] transition cursor-pointer ${
+              activeTab === "KAMAR"
+                ? "bg-[#1A1A1A] text-white"
+                : "bg-[#FAFAF8] border border-[#E2E2E0] text-[#1A1A1A] hover:bg-[#F5F5F3]"
+            }`}
           >
-            Tambah
+            Fasilitas Kamar ({roomFacilities.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("BERSAMA")}
+            className={`h-[44px] px-[18px] rounded-full font-flux font-semibold text-[16px] transition cursor-pointer ${
+              activeTab === "BERSAMA"
+                ? "bg-[#1A1A1A] text-white"
+                : "bg-[#FAFAF8] border border-[#E2E2E0] text-[#1A1A1A] hover:bg-[#F5F5F3]"
+            }`}
+          >
+            Fasilitas Bersama ({sharedFacilities.length})
+          </button>
+        </div>
+
+        {/* Form Tambah Fasilitas */}
+        <form onSubmit={handleAddFacility} className="space-y-1.5">
+          <label className="block font-flux font-semibold text-[15px] text-[#1A1A1A]">
+            Nama fasilitas baru ({activeTab === "KAMAR" ? "Kamar" : "Bersama"})
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={newFacName}
+              onChange={(e) => setNewFacName(e.target.value)}
+              placeholder="Nama fasilitas baru"
+              className="flex-1 h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={addingFac}
+              className="h-[46px] px-6 rounded-[12px] bg-[#F26A1B] hover:bg-[#e15e12] font-afacad font-semibold text-[16px] text-white transition cursor-pointer disabled:opacity-60"
+            >
+              {addingFac ? "Menambah..." : "Tambah"}
+            </button>
+          </div>
         </form>
 
-        <div className="flex flex-wrap gap-2">
-          {facilities.map((fac) => (
+        {/* Daftar Tag Fasilitas */}
+        <div className="flex flex-wrap gap-2.5">
+          {visibleFacilities.map((fac) => (
             <span
               key={fac.id}
-              className="inline-flex items-center gap-2 rounded-full bg-stone-100 border border-stone-200 px-3 py-1 text-xs text-stone-700"
+              className="inline-flex items-center gap-2 rounded-full bg-[#FEF0E7] px-4 py-2 font-flux text-[15px] text-[#C2410C]"
             >
-              <span>
-                {fac.name}{" "}
-                <strong className="text-stone-400">
-                  ({fac.scope === "KAMAR" ? "Kamar" : "Bersama"})
-                </strong>
-              </span>
+              <span>{fac.name}</span>
               <button
                 type="button"
-                onClick={() => handleDeleteFacility(fac.id)}
-                className="text-red-500 hover:text-red-700 font-bold cursor-pointer"
+                onClick={() =>
+                  setDeleteTarget({
+                    kind: "facility",
+                    id: fac.id,
+                    name: fac.name,
+                  })
+                }
+                aria-label={`Hapus ${fac.name}`}
+                className="font-bold hover:text-[#9a3412] cursor-pointer leading-none"
               >
                 ×
               </button>

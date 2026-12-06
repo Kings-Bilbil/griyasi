@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { prisma } from "@/lib/prisma";
+import { getCachedPublicHomeData, getCachedSiteProfile } from "@/lib/cms-cache";
 import { buildWhatsAppUrl, formatRupiah } from "@/lib/utils/format";
 import { getSiteUrl, serializeJsonLd } from "@/lib/seo";
 import Navbar from "@/components/public/Navbar";
 import HeroSection from "@/components/public/HeroSection";
 import AboutSection, { type HighlightItem } from "@/components/public/AboutSection";
 import RoomsSection from "@/components/public/RoomsSection";
+import RulesSection from "@/components/public/RulesSection";
 import TestimonialsSection from "@/components/public/TestimonialsSection";
 import FooterSection from "@/components/public/FooterSection";
 
@@ -13,10 +14,11 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
-    const profile = await prisma.siteProfile.findUnique({ where: { id: 1 } });
+    const profile = await getCachedSiteProfile();
     if (!profile) return {};
 
-    const title = `${profile.brandName} Pontianak | ${profile.heroTitle}`;
+    const cleanTitle = profile.heroTitle.replace(/\n+/g, " ");
+    const title = `${profile.brandName} Pontianak | ${cleanTitle}`;
     const description = profile.heroSubtitle.slice(0, 160);
 
     return {
@@ -49,37 +51,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HomePage() {
   const [profile, settings, rooms, sharedFacilities, testimonials] =
-    await prisma.$transaction([
-      prisma.siteProfile.findUnique({ where: { id: 1 } }),
-      prisma.siteSettings.findUnique({ where: { id: 1 } }),
-      prisma.room.findMany({
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-        include: {
-          images: { orderBy: { sortOrder: "asc" } },
-          facilities: {
-            include: { facility: true },
-          },
-        },
-      }),
-      prisma.facility.findMany({
-        where: { scope: "BERSAMA" },
-        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-      }),
-      prisma.testimonial.findMany({
-        where: { isPublished: true },
-        orderBy: [{ sortOrder: "asc" }, { id: "desc" }],
-      }),
-    ]);
+    await getCachedPublicHomeData();
 
   if (!profile || !settings) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[#FDF6EC] px-4 text-center">
+      <main className="min-h-screen flex items-center justify-center bg-[#F6F2E8] px-4 text-center">
         <div className="max-w-md space-y-2">
-          <h1 className="text-xl font-bold text-[#22302B]">
+          <h1 className="text-xl font-bold text-[#1A1A1A]">
             Data Website Belum Tersedia
           </h1>
-          <p className="text-sm text-stone-600">
+          <p className="text-sm text-[#555555]">
             Jalankan perintah seed database terlebih dahulu untuk mengisi konten awal Griya SI.
           </p>
         </div>
@@ -169,7 +150,7 @@ export default async function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#22302B]">
+    <div className="min-h-screen flex flex-col bg-white text-[#1A1A1A]">
       {/* Structured Data JSON-LD untuk Local SEO Google */}
       <script
         type="application/ld+json"
@@ -177,7 +158,7 @@ export default async function HomePage() {
       />
 
       {/* 1. Header / Navbar */}
-      <Navbar brandName={profile.brandName} waUrl={generalWaUrl} />
+      <Navbar brandName={profile.brandName} />
 
       <main className="flex-1">
         {/* 2. Beranda (Hero) */}
@@ -185,6 +166,7 @@ export default async function HomePage() {
           title={profile.heroTitle}
           subtitle={profile.heroSubtitle}
           imageUrl={profile.heroImageUrl}
+          kitchenImageUrl={profile.aboutImageUrl}
           ctaText={profile.heroCtaText}
           waUrl={generalWaUrl}
         />
@@ -194,10 +176,11 @@ export default async function HomePage() {
           title={profile.aboutTitle}
           description={profile.aboutDescription}
           imageUrl={profile.aboutImageUrl}
+          galleryImages={profile.aboutGallery}
           highlights={highlights}
         />
 
-        {/* 4. Tipe Kamar, Harga & Fasilitas */}
+        {/* 4. Tipe Kamar & Pop Up Detail */}
         <RoomsSection
           rooms={publicRooms}
           sharedFacilities={sharedFacilities}
@@ -205,14 +188,16 @@ export default async function HomePage() {
           waRoomTemplate={settings.waRoomTemplate}
         />
 
-        {/* 5. Ulasan Penghuni */}
+        {/* 5. Peraturan Kost */}
+        <RulesSection />
+
+        {/* 6. Ulasan Penghuni */}
         <TestimonialsSection testimonials={testimonials} />
       </main>
 
-      {/* 6. Footer */}
+      {/* 7. Footer + Floating WA */}
       <FooterSection
         brandName={profile.brandName}
-        footerDescription={settings.footerDescription}
         addressText={settings.addressText}
         addressLandmark={settings.addressLandmark}
         googleMapsUrl={settings.googleMapsUrl}

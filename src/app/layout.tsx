@@ -1,16 +1,24 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Afacad, Afacad_Flux, Plus_Jakarta_Sans } from "next/font/google";
 import { getSiteUrl, isSearchIndexAllowed } from "@/lib/seo";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const afacad = Afacad({
+  variable: "--font-afacad",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const afacadFlux = Afacad_Flux({
+  variable: "--font-afacad-flux",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 export function generateMetadata(): Metadata {
@@ -20,11 +28,11 @@ export function generateMetadata(): Metadata {
   return {
     metadataBase: new URL(siteUrl),
     title: {
-      default: "Griya SI Kost & Homestay Pontianak | Luas, Bersih & Tenang",
-      template: "%s | Griya SI Kost & Homestay",
+      default: "Griya SI Kost dan Homestay Pontianak | Kost Bersih, Aman, dan Nyaman",
+      template: "%s | Griya SI Kost dan Homestay",
     },
     description:
-      "Kost campur dan homestay strategis di Jl. M. Sohor Komp. Sumatera Indah No. 38, Pontianak. Tersedia kamar Non-AC & AC, sewa harian (min. 3 hari), bulanan, dan tahunan.",
+      "Kost campur strategis di Jl. M. Sohor, Komp. Sumatera Indah No. 38, Akcaya, Pontianak Selatan. Tersedia Kamar Non AC & Kamar AC, sewa harian (min. 3 hari), bulanan, dan tahunan.",
     keywords: [
       "kost pontianak",
       "griya si kost",
@@ -54,28 +62,28 @@ export function generateMetadata(): Metadata {
           follow: false,
         },
     openGraph: {
-      title: "Griya SI Kost & Homestay Pontianak",
+      title: "Griya SI Kost dan Homestay Pontianak",
       description:
-        "Kost campur luas, bersih, dan tenang di tengah kota Pontianak. Mulai dari Rp 700.000/bulan.",
+        "Kost campur strategis di tengah kota Pontianak. Mulai dari Rp 700.000/bulan.",
       url: "/",
-      siteName: "Griya SI Kost & Homestay",
+      siteName: "Griya SI Kost dan Homestay",
       type: "website",
       locale: "id_ID",
       images: [
         {
-          url: "/images/kamarac.jpeg",
+          url: "/figma/hero-room.png",
           width: 1200,
           height: 630,
-          alt: "Griya SI Kost & Homestay Pontianak",
+          alt: "Griya SI Kost dan Homestay Pontianak",
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Griya SI Kost & Homestay Pontianak",
+      title: "Griya SI Kost dan Homestay Pontianak",
       description:
-        "Kost campur luas, bersih, dan tenang di tengah kota Pontianak. Mulai dari Rp 700.000/bulan.",
-      images: ["/images/kamarac.jpeg"],
+        "Kost campur strategis di tengah kota Pontianak. Mulai dari Rp 700.000/bulan.",
+      images: ["/figma/hero-room.png"],
     },
   };
 }
@@ -88,9 +96,9 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
+      className={`${afacad.variable} ${afacadFlux.variable} ${plusJakartaSans.variable} h-full scroll-smooth antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-white text-[#22302B] font-sans">
+      <body className="min-h-full flex flex-col bg-white text-[#1A1A1A] font-sans">
         {children}
       </body>
     </html>

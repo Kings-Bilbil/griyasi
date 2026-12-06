@@ -1,17 +1,8 @@
-import { prisma } from "@/lib/prisma";
+import { getCachedAdminRoomsData } from "@/lib/cms-cache";
 import KamarManager from "./KamarManager";
 
 export default async function AdminKamarPage() {
-  const [rooms, facilities] = await prisma.$transaction([
-    prisma.room.findMany({
-      orderBy: { sortOrder: "asc" },
-      include: {
-        images: { orderBy: { sortOrder: "asc" } },
-        facilities: true,
-      },
-    }),
-    prisma.facility.findMany({ orderBy: [{ scope: "asc" }, { sortOrder: "asc" }] }),
-  ]);
+  const [rooms, facilities] = await getCachedAdminRoomsData();
 
   const formattedRooms = rooms.map((room) => ({
     id: room.id,
@@ -31,14 +22,5 @@ export default async function AdminKamarPage() {
     })),
   }));
 
-  return (
-    <div>
-      <h1 className="text-2xl font-bold text-[#22302B]">Tipe Kamar & Fasilitas</h1>
-      <p className="text-sm text-stone-500 mt-1 mb-6">
-        Kelola tipe kamar, harga sewa, multi-foto, serta fasilitas kamar & bersama.
-      </p>
-
-      <KamarManager rooms={formattedRooms} facilities={facilities} />
-    </div>
-  );
+  return <KamarManager rooms={formattedRooms} facilities={facilities} />;
 }
