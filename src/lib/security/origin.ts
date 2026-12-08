@@ -23,9 +23,10 @@ function collectAllowedHosts(request: Request): string[] {
     }
   }
 
+  const runtimeEnv = process.env;
   const configuredUrls = [
-    process.env.NEXT_PUBLIC_SITE_URL,
-    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    runtimeEnv["NEXT_PUBLIC_SITE_URL"],
+    runtimeEnv["VERCEL_URL"] ? `https://${runtimeEnv["VERCEL_URL"]}` : undefined,
   ];
   for (const raw of configuredUrls) {
     if (!raw) continue;
