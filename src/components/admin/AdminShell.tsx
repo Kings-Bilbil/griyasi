@@ -305,13 +305,11 @@ export default function AdminShell({
           <div className="shrink-0 pt-3 border-t border-white/80 space-y-1">
             <Link
               href="/"
-              target="_blank"
-              rel="noopener noreferrer"
               tabIndex={openMobile ? 0 : -1}
               onClick={() => setOpenMobile(false)}
               className="flex items-center min-h-[44px] font-afacad font-medium text-[17px] text-white hover:underline"
             >
-              Lihat Web Profil ↗
+              Lihat Web Profil →
             </Link>
             <button
               type="button"
@@ -402,11 +400,9 @@ export default function AdminShell({
               <div className="h-px w-full bg-white/90" />
               <Link
                 href="/"
-                target="_blank"
-                rel="noopener noreferrer"
                 className="block font-afacad font-medium text-[17px] leading-[22px] text-white hover:underline"
               >
-                Lihat Web Profil ↗
+                Lihat Web Profil →
               </Link>
               <button
                 type="button"
