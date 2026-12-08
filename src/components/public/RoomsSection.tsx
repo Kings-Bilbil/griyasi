@@ -1,9 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { formatRupiah } from "@/lib/utils/format";
 import RoomDetailModal from "./RoomDetailModal";
 import ScrollReveal from "./ScrollReveal";
+
+const prefetchedUrls = new Set<string>();
+
+function prefetchImageUrl(url: string | null | undefined) {
+  if (!url || typeof window === "undefined" || prefetchedUrls.has(url)) return;
+  prefetchedUrls.add(url);
+  const img = new window.Image();
+  img.decoding = "async";
+  img.src = url;
+}
 
 export interface PublicRoomImage {
   id: number;
@@ -46,6 +56,15 @@ export default function RoomsSection({
 }) {
   const [selectedRoom, setSelectedRoom] = useState<PublicRoom | null>(null);
 
+  const prefetchRoomDetails = useCallback((room: PublicRoom) => {
+    const sorted = [...room.images].sort(
+      (a, b) => Number(b.isCover) - Number(a.isCover)
+    );
+    for (const img of sorted.slice(0, 4)) {
+      prefetchImageUrl(img.detailImageUrl || img.imageUrl);
+    }
+  }, []);
+
   return (
     <section
       id="kamar"
@@ -86,6 +105,9 @@ export default function RoomsSection({
                 >
                   <button
                     type="button"
+                    onMouseEnter={() => prefetchRoomDetails(room)}
+                    onFocus={() => prefetchRoomDetails(room)}
+                    onTouchStart={() => prefetchRoomDetails(room)}
                     onClick={() => setSelectedRoom(room)}
                     className="group bg-white rounded-[28px] overflow-hidden border-[5px] border-[#E07A1F] hover:shadow-xl transition text-left flex flex-col flex-1 cursor-pointer"
                   >

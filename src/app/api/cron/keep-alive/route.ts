@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { deleteCachedMedia } from "@/lib/media-cache";
 import { pruneExpiredRateLimits } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,7 @@ async function cleanupOrphanMediaFiles(): Promise<number> {
       const affected = await prisma.$executeRaw`
         DELETE FROM media_files WHERE filename = ${row.filename}
       `;
+      deleteCachedMedia(row.filename);
       deletedCount += Number(affected || 0);
     }
   }

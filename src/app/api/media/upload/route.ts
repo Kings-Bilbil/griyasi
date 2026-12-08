@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { setCachedMedia } from "@/lib/media-cache";
 import { getAdminSession } from "@/lib/auth";
 import { validateImageBuffer } from "@/lib/security/file-validator";
 import { isSameOriginRequest } from "@/lib/security/origin";
@@ -99,6 +100,9 @@ export async function POST(request: Request) {
       INSERT INTO media_files (filename, mime_type, data, size, created_at)
       VALUES (${safeFilename}, ${check.mimeType}, ${buffer}, ${buffer.length}, NOW(3))
     `;
+
+    // Hangatkan cache RAM server agar foto baru langsung cepat diakses
+    setCachedMedia(safeFilename, buffer, check.mimeType);
 
     return NextResponse.json(
       {

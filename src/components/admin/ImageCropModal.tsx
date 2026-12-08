@@ -42,7 +42,7 @@ export const CROP_PRESET_CONFIG: Record<CropPreset, PresetConfig> = {
     outH: 1000,
     aspect: 4 / 5,
     stageBg: "bg-[#2F2F2E]",
-    frameClass: "w-[240px] sm:w-[272px] aspect-[4/5]",
+    frameClass: "w-full max-w-[240px] sm:max-w-[272px] aspect-[4/5]",
     radiusClass: "rounded-t-[999px] rounded-b-[20px]",
   },
   "hero-kitchen": {
@@ -52,7 +52,7 @@ export const CROP_PRESET_CONFIG: Record<CropPreset, PresetConfig> = {
     outH: 456,
     aspect: 160 / 114,
     stageBg: "bg-[#2F2F2E]",
-    frameClass: "w-[232px] sm:w-[260px] aspect-[160/114]",
+    frameClass: "w-full max-w-[232px] sm:max-w-[260px] aspect-[160/114]",
     radiusClass: "rounded-[11px]",
   },
   "about-card": {
@@ -82,7 +82,7 @@ export const CROP_PRESET_CONFIG: Record<CropPreset, PresetConfig> = {
     outH: 920,
     aspect: 472 / 460,
     stageBg: "bg-[#F5F5F3] border border-[#E6E6E2]",
-    frameClass: "w-[280px] sm:w-[340px] aspect-[472/460]",
+    frameClass: "w-full max-w-[300px] sm:max-w-[340px] aspect-[472/460]",
     radiusClass: "rounded-[20px]",
   },
 };
@@ -136,6 +136,9 @@ function ImageCropModalContent({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  const zoomRef = useRef(1);
+  const offsetRef = useRef({ x: 0, y: 0 });
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const dragRef = useRef({
     active: false,
     startX: 0,
@@ -143,6 +146,23 @@ function ImageCropModalContent({
     origX: 0,
     origY: 0,
   });
+  const pinchRef = useRef({
+    active: false,
+    startDist: 0,
+    startZoom: 1,
+    startMidX: 0,
+    startMidY: 0,
+    origX: 0,
+    origY: 0,
+  });
+
+  // Pastikan gambar yang sudah ter-cache di browser HP langsung terdeteksi ukurannya
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+    }
+  }, [imageSrc]);
 
   useEffect(() => {
     const el = frameRef.current;
@@ -191,36 +211,6 @@ function ImageCropModalContent({
   );
 
   useEffect(() => {
-    function handleMove(e: PointerEvent) {
-      if (!dragRef.current.active) return;
-      const dx = e.clientX - dragRef.current.startX;
-      const dy = e.clientY - dragRef.current.startY;
-      setOffset(
-        clampOffsets(
-          dragRef.current.origX + dx,
-          dragRef.current.origY + dy,
-          zoom
-        )
-      );
-    }
-
-    function handleUp() {
-      if (!dragRef.current.active) return;
-      dragRef.current.active = false;
-      setDragging(false);
-    }
-
-    window.addEventListener("pointermove", handleMove);
-    window.addEventListener("pointerup", handleUp);
-    window.addEventListener("pointercancel", handleUp);
-    return () => {
-      window.removeEventListener("pointermove", handleMove);
-      window.removeEventListener("pointerup", handleUp);
-      window.removeEventListener("pointercancel", handleUp);
-    };
-  }, [clampOffsets, zoom]);
-
-  useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && !submitting) {
         onCancel();
@@ -230,25 +220,134 @@ function ImageCropModalContent({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onCancel, submitting]);
 
-  const { dispW, dispH } = computeMetrics(zoom);
+  const { dispW, dispH, maxX, maxY } = computeMetrics(zoom);
   const ready = dispW > 0 && dispH > 0;
+  const canPan = maxX > 1 || maxY > 1;
+
+  function applyOffset(next: { x: number; y: number }) {
+    offsetRef.current = next;
+    setOffset(next);
+  }
+
+  function applyZoom(nextZoom: number, nextOffset?: { x: number; y: number }) {
+    const clampedZoom = Math.max(1, Math.min(2.5, nextZoom));
+    zoomRef.current = clampedZoom;
+    setZoom(clampedZoom);
+    const clampedOffset = clampOffsets(
+      nextOffset ? nextOffset.x : offsetRef.current.x,
+      nextOffset ? nextOffset.y : offsetRef.current.y,
+      clampedZoom
+    );
+    applyOffset(clampedOffset);
+  }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (!ready || submitting) return;
     e.preventDefault();
-    dragRef.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: offset.x,
-      origY: offset.y,
-    };
-    setDragging(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Abaikan jika browser menolak pointer capture
+    }
+
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 1) {
+      pinchRef.current.active = false;
+      dragRef.current = {
+        active: true,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: offsetRef.current.x,
+        origY: offsetRef.current.y,
+      };
+      setDragging(true);
+    } else if (pointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(pointersRef.current.values());
+      const startDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      dragRef.current.active = false;
+      pinchRef.current = {
+        active: true,
+        startDist,
+        startZoom: zoomRef.current,
+        startMidX: (p1.x + p2.x) / 2,
+        startMidY: (p1.y + p2.y) / 2,
+        origX: offsetRef.current.x,
+        origY: offsetRef.current.y,
+      };
+      setDragging(true);
+    }
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    e.preventDefault();
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size >= 2 && pinchRef.current.active) {
+      const [p1, p2] = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+
+      if (pinchRef.current.startDist > 0) {
+        const nextZoom =
+          pinchRef.current.startZoom * (dist / pinchRef.current.startDist);
+        const dx = midX - pinchRef.current.startMidX;
+        const dy = midY - pinchRef.current.startMidY;
+        applyZoom(nextZoom, {
+          x: pinchRef.current.origX + dx,
+          y: pinchRef.current.origY + dy,
+        });
+      }
+      return;
+    }
+
+    if (dragRef.current.active) {
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      applyOffset(
+        clampOffsets(
+          dragRef.current.origX + dx,
+          dragRef.current.origY + dy,
+          zoomRef.current
+        )
+      );
+    }
+  }
+
+  function handlePointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.delete(e.pointerId);
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Abaikan jika pointer capture sudah dilepas
+    }
+
+    if (pointersRef.current.size === 1) {
+      const [remaining] = Array.from(pointersRef.current.values());
+      pinchRef.current.active = false;
+      dragRef.current = {
+        active: true,
+        startX: remaining.x,
+        startY: remaining.y,
+        origX: offsetRef.current.x,
+        origY: offsetRef.current.y,
+      };
+      setDragging(true);
+    } else if (pointersRef.current.size === 0) {
+      dragRef.current.active = false;
+      pinchRef.current.active = false;
+      setDragging(false);
+    }
   }
 
   function handleZoomChange(nextZoom: number) {
-    setZoom(nextZoom);
-    setOffset((prev) => clampOffsets(prev.x, prev.y, nextZoom));
+    applyZoom(nextZoom);
   }
 
   async function handleConfirm() {
@@ -295,27 +394,27 @@ function ImageCropModalContent({
       let finalMime = "image/jpeg";
 
       if (cfg.preserveTransparency) {
-        blob = await exportBlob("image/png");
-        ext = "png";
-        finalMime = "image/png";
-        if (blob && blob.size > 3.5 * 1024 * 1024) {
-          const webpBlob = await exportBlob("image/webp", 0.9);
-          if (webpBlob) {
-            blob = webpBlob;
-            ext = "webp";
-            finalMime = "image/webp";
-          }
-          if (blob.size > 3.8 * 1024 * 1024) {
-            const smallerWebp = await exportBlob("image/webp", 0.8);
-            if (smallerWebp) {
+        // Prioritaskan WebP transparan agar jauh lebih ringan (~6-10x lebih kecil dari PNG)
+        const webpBlob = await exportBlob("image/webp", 0.86);
+        if (webpBlob && webpBlob.type === "image/webp") {
+          blob = webpBlob;
+          ext = "webp";
+          finalMime = "image/webp";
+          if (blob.size > 3.5 * 1024 * 1024) {
+            const smallerWebp = await exportBlob("image/webp", 0.78);
+            if (smallerWebp && smallerWebp.type === "image/webp") {
               blob = smallerWebp;
             }
           }
+        } else {
+          blob = await exportBlob("image/png");
+          ext = "png";
+          finalMime = "image/png";
         }
       } else {
-        blob = await exportBlob("image/jpeg", 0.9);
-        if (blob && blob.size > 3.8 * 1024 * 1024) {
-          const smallerJpeg = await exportBlob("image/jpeg", 0.78);
+        blob = await exportBlob("image/jpeg", 0.84);
+        if (blob && blob.size > 3.5 * 1024 * 1024) {
+          const smallerJpeg = await exportBlob("image/jpeg", 0.74);
           if (smallerJpeg) {
             blob = smallerJpeg;
           }
@@ -350,16 +449,21 @@ function ImageCropModalContent({
     <div
       ref={frameRef}
       onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onLostPointerCapture={handlePointerEnd}
       style={
         cfg.preserveTransparency
           ? {
+              touchAction: "none",
               backgroundImage:
                 "linear-gradient(45deg, #ECECE8 25%, transparent 25%), linear-gradient(-45deg, #ECECE8 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ECECE8 75%), linear-gradient(-45deg, transparent 75%, #ECECE8 75%)",
               backgroundSize: "20px 20px",
               backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
               backgroundColor: "#FAFAF8",
             }
-          : undefined
+          : { touchAction: "none" }
       }
       className={`relative ${cfg.frameClass} ${cfg.radiusClass} overflow-hidden ${
         cfg.preserveTransparency ? "border border-[#E2E2E0]" : "bg-stone-300"
@@ -427,7 +531,7 @@ function ImageCropModalContent({
       }}
     >
       <div
-        className="w-full max-w-[660px] rounded-[24px] bg-white p-5 sm:p-6 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-[660px] rounded-[24px] bg-white p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 max-h-[92vh] overflow-y-auto overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -455,7 +559,7 @@ function ImageCropModalContent({
 
         {/* Stage Pratinjau Sesuai Background & Border Landing Page */}
         <div
-          className={`${cfg.stageBg} rounded-[20px] p-5 sm:p-7 flex flex-col items-center justify-center gap-3`}
+          className={`${cfg.stageBg} rounded-[20px] p-3.5 sm:p-7 flex flex-col items-center justify-center gap-3`}
         >
           {preset === "hero-kitchen" ? (
             <div className="bg-white rounded-[18px] p-3 pb-3.5 shadow-xl flex flex-col items-start">
@@ -468,13 +572,15 @@ function ImageCropModalContent({
             frameBox
           )}
           <span
-            className={`font-flux text-[13px] ${
+            className={`font-flux text-[13px] text-center ${
               cfg.stageBg === "bg-[#2F2F2E]"
                 ? "text-white/75"
                 : "text-[#6B6A66]"
             }`}
           >
-            Seret foto di dalam bingkai untuk mengatur posisi
+            {ready && !canPan
+              ? "Foto sudah pas penuh dengan bingkai — perbesar slider Zoom atau cubit 2 jari untuk menggeser posisi"
+              : "Seret foto untuk mengatur posisi · Cubit 2 jari atau geser Zoom untuk memperbesar"}
           </span>
         </div>
 
@@ -503,8 +609,7 @@ function ImageCropModalContent({
             type="button"
             disabled={!ready || submitting}
             onClick={() => {
-              setZoom(1);
-              setOffset({ x: 0, y: 0 });
+              applyZoom(1, { x: 0, y: 0 });
             }}
             className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[10px] border border-[#E2E2E0] bg-white hover:bg-[#F2F2EE] font-flux font-semibold text-[13px] text-[#1A1A1A] transition cursor-pointer disabled:opacity-50"
           >

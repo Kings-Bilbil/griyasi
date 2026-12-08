@@ -23,6 +23,17 @@ export default function RoomDetailModal({
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
+    for (const img of sortedImages) {
+      const targetUrl = img.detailImageUrl || img.imageUrl;
+      if (!targetUrl) continue;
+      const preloader = new window.Image();
+      preloader.decoding = "async";
+      preloader.src = targetUrl;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.id]);
+
+  useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };

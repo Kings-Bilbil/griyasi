@@ -6,7 +6,7 @@ Dokumen ini berisi catatan teknis lengkap, daftar *tech stack*, arsitektur siste
 
 ## 1. Deskripsi Singkat Aplikasi
 
-**Griya SI Kost dan Homestay** adalah aplikasi web *full-stack* yang terdiri dari dua bagian utama dalam satu proyek terintegrasi:
+**Griya SI Kost dan Homestay** adalah aplikasi web *full-stack* yang terdiri dari dua bagian utama dalam satu proyek terintegrasi (dapat diakses secara daring pada domain produksi **`https://griyasi.my.id`**):
 
 1. **Website Profil Publik (`/`)** — Menampilkan profil kost & homestay, keunggulan utama, daftar tipe kamar beserta pop-up detail & galeri foto, peraturan kost interaktif per kategori, ulasan penghuni, informasi lokasi/landmark, serta tombol integrasi langsung ke WhatsApp.
 2. **Panel CMS Admin (`/admin`)** — Sistem manajemen konten terproteksi autentikasi agar pengelola dapat memperbarui konten beranda, menambah/mengubah tipe kamar beserta fasilitas & multi-foto (dilengkapi *cropper* rasio otomatis), mengatur urutan & isi peraturan kost, mengelola ulasan penghuni, memperbarui kontak/footer, serta mengganti password admin secara mandiri.
@@ -123,6 +123,9 @@ GriyaSI/
 ├── src/
 │   ├── proxy.ts                 # Guard rute Next.js 16 untuk seluruh path /admin/*
 │   ├── app/
+│   │   ├── favicon.ico          # Ikon tab browser (logo Griya SI Kost)
+│   │   ├── icon.png             # Ikon PNG resolusi tinggi (192×192)
+│   │   ├── apple-icon.png       # Ikon bookmark/iOS Safari (180×180)
 │   │   ├── page.tsx             # Halaman utama publik (SSR + cache ter-tag + JSON-LD)
 │   │   ├── layout.tsx           # Root layout, Google Fonts, & metadata SEO global
 │   │   ├── globals.css          # Konfigurasi Tailwind CSS v4 & animasi kustom
@@ -137,6 +140,7 @@ GriyaSI/
 │   │   └── admin/               # Komponen CMS (AdminShell, ImageUploadField, MultiImageUploader, ImageCropModal, Modal & Toast)
 │   └── lib/
 │       ├── prisma.ts            # Singleton instance PrismaClient
+│       ├── media-cache.ts       # Cache RAM LRU (maks. 32 MB) & deduplikasi request media
 │       ├── auth.ts              # JWT HS256 (jose), cookie HttpOnly, & validasi token_version
 │       ├── cms-cache.ts         # Caching query database dengan unstable_cache & cache tags
 │       ├── rules-repo.ts        # Helper query terstruktur kategori & butir peraturan
@@ -145,6 +149,8 @@ GriyaSI/
 │       ├── utils/               # Helper pemformatan Rupiah & tautan WhatsApp
 │       └── validations/         # Skema validasi Zod untuk seluruh input aplikasi
 ├── .env.example                 # Template variabel lingkungan (tanpa kredensial rahasia)
+├── Dockerfile                   # Multi-stage Docker build (Node 22 + OpenSSL + Next.js standalone)
+├── .dockerignore                # Daftar pengecualian build context Docker
 ├── next.config.ts               # Konfigurasi Next.js, Turbopack, & HTTP Security Headers
 ├── prisma.config.ts             # Konfigurasi Prisma CLI
 ├── tsconfig.json                # Konfigurasi TypeScript
@@ -234,8 +240,8 @@ Setelah server berjalan, buka browser dan akses:
 
 ## 7. Catatan Penting Teknis & Keamanan
 
-1. **Penyimpanan Media Terpusat di Database (`media_files`)**:
-   Foto yang diunggah melalui CMS disimpan langsung sebagai `MEDIUMBLOB` di tabel `media_files` dan disajikan melalui `/api/media/[filename]`. Hal ini memastikan gambar tetap persisten di lingkungan *serverless* (seperti Vercel) maupun *shared hosting*.
+1. **Penyimpanan Media Terpusat di Database (`media_files`) & Cache RAM Server**:
+   Foto yang diunggah melalui CMS dikompres otomatis oleh cropper (WebP transparan untuk beranda & JPEG teroptimasi untuk foto kamar), disimpan permanen sebagai `MEDIUMBLOB` di tabel `media_files`, dan disajikan melalui `/api/media/[filename]` dengan **LRU cache memori server (maks. 32 MB)** serta *prefetch* foto detail kamar agar tampilan tetap instan di lingkungan container maupun *serverless*.
    - **Catatan saat mengekspor database ke `.sql`**: Gunakan opsi `--hex-blob` bila mengekspor via `mysqldump` (atau ekspor standar phpMyAdmin yang otomatis mengkodekan BLOB dalam format hex) agar data biner foto pada tabel `media_files` tidak korup saat di-import ulang.
 2. **Keamanan Berlapis (*Defense in Depth*)**:
    - **Proteksi Rute**: `src/proxy.ts` (konvensi middleware Next.js 16) menyaring seluruh akses ke `/admin/*`, didukung verifikasi ulang sesi terhadap database (`token_version`) pada Server Layout, Server Actions, dan API Routes.

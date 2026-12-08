@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import path from "path";
 import { readFile } from "fs/promises";
 import { prisma } from "@/lib/prisma";
+import { getOrLoadMedia } from "@/lib/media-cache";
 
 const UPLOAD_DIR = path.resolve(process.cwd(), "uploads");
 const SAFE_FILENAME_REGEX =
@@ -13,9 +14,14 @@ const MIME_MAP: Record<string, string> = {
   webp: "image/webp",
 };
 
-function buildImageHeaders(contentType: string, filename: string) {
+function buildImageHeaders(
+  contentType: string,
+  filename: string,
+  contentLength: number
+) {
   return {
     "Content-Type": contentType,
+    "Content-Length": String(contentLength),
     "Content-Disposition": `inline; filename="${filename}"`,
     "Content-Security-Policy": "default-src 'none'; sandbox",
     "Cache-Control": "public, max-age=31536000, immutable",
@@ -37,40 +43,49 @@ export async function GET(
 
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
 
-  try {
-    const rows = await prisma.$queryRaw<{ mime_type: string; data: Uint8Array }[]>`
-      SELECT mime_type, data FROM media_files WHERE filename = ${filename} LIMIT 1
-    `;
-    const record = rows[0];
-    if (record) {
-      return new NextResponse(Buffer.from(record.data), {
-        status: 200,
-        headers: buildImageHeaders(
-          record.mime_type || MIME_MAP[ext] || "application/octet-stream",
-          filename
-        ),
-      });
+  const media = await getOrLoadMedia(filename, async () => {
+    try {
+      const rows = await prisma.$queryRaw<{ mime_type: string; data: Uint8Array }[]>`
+        SELECT mime_type, data FROM media_files WHERE filename = ${filename} LIMIT 1
+      `;
+      const record = rows[0];
+      if (record) {
+        const buffer = Buffer.from(record.data);
+        return {
+          data: buffer,
+          mimeType:
+            record.mime_type || MIME_MAP[ext] || "application/octet-stream",
+          size: buffer.length,
+        };
+      }
+    } catch (error) {
+      console.error("Media DB lookup error:", error);
     }
-  } catch (error) {
-    console.error("Media DB lookup error:", error);
-  }
 
-  // Fallback file lokal bila masih tersimpan di disk uploads/
-  const resolvedPath = path.resolve(UPLOAD_DIR, filename);
-  if (!resolvedPath.startsWith(`${UPLOAD_DIR}${path.sep}`)) {
-    return NextResponse.json({ error: "Invalid path" }, { status: 400 });
-  }
+    // Fallback file lokal bila masih tersimpan di disk uploads/
+    const resolvedPath = path.resolve(UPLOAD_DIR, filename);
+    if (!resolvedPath.startsWith(`${UPLOAD_DIR}${path.sep}`)) {
+      return null;
+    }
 
-  try {
-    const fileBuffer = await readFile(resolvedPath);
-    return new NextResponse(fileBuffer, {
-      status: 200,
-      headers: buildImageHeaders(
-        MIME_MAP[ext] || "application/octet-stream",
-        filename
-      ),
-    });
-  } catch {
+    try {
+      const fileBuffer = await readFile(resolvedPath);
+      return {
+        data: fileBuffer,
+        mimeType: MIME_MAP[ext] || "application/octet-stream",
+        size: fileBuffer.length,
+      };
+    } catch {
+      return null;
+    }
+  });
+
+  if (!media) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
+
+  return new NextResponse(new Uint8Array(media.data), {
+    status: 200,
+    headers: buildImageHeaders(media.mimeType, filename, media.size),
+  });
 }
