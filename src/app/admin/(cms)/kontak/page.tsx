@@ -14,7 +14,6 @@ export default async function AdminKontakPage() {
 
   return (
     <KontakForm
-      key={String(settings.updatedAt)}
       initialData={{
         whatsappNumber: settings.whatsappNumber,
         waGeneralMessage: settings.waGeneralMessage,

@@ -17,6 +17,7 @@ export default async function AdminKamarPage() {
     facilityIds: room.facilities.map((f) => f.facilityId),
     images: room.images.map((img) => ({
       imageUrl: img.imageUrl,
+      detailImageUrl: img.detailImageUrl || null,
       altText: img.altText || "",
       isCover: img.isCover,
     })),

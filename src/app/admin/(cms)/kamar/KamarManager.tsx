@@ -89,7 +89,14 @@ export default function KamarManager({
 
   async function handleAddFacility(e: React.FormEvent) {
     e.preventDefault();
-    if (!newFacName.trim()) return;
+    if (!newFacName.trim()) {
+      setToast({
+        type: "error",
+        title: "Gagal menambah fasilitas",
+        message: "Nama fasilitas wajib diisi.",
+      });
+      return;
+    }
     setAddingFac(true);
     try {
       const res = await createFacility(newFacName, "Check", activeTab);
@@ -121,10 +128,17 @@ export default function KamarManager({
     }
   }
 
-  if (showCreateForm || editingRoom) {
-    return (
-      <>
-        <ToastNotification toast={toast} onClose={() => setToast(null)} />
+  const roomNamesSummary =
+    rooms
+      .slice(0, 2)
+      .map((r) => r.name.replace(/\s*\(.*?\)/g, ""))
+      .join(" dan ") || "Belum ada tipe kamar";
+
+  return (
+    <>
+      <ToastNotification toast={toast} onClose={() => setToast(null)} />
+
+      {showCreateForm || editingRoom ? (
         <RoomForm
           room={editingRoom}
           roomFacilities={roomFacilities}
@@ -135,27 +149,22 @@ export default function KamarManager({
               message: msg,
             })
           }
+          onErrorToast={(msg) =>
+            setToast({
+              type: "error",
+              title: "Gagal menyimpan kamar",
+              message: msg,
+            })
+          }
           onDone={() => {
             setShowCreateForm(false);
             setEditingRoom(null);
             router.refresh();
           }}
         />
-      </>
-    );
-  }
-
-  const roomNamesSummary =
-    rooms
-      .slice(0, 2)
-      .map((r) => r.name.replace(/\s*\(.*?\)/g, ""))
-      .join(" dan ") || "Belum ada tipe kamar";
-
-  return (
-    <div className="space-y-6">
-      <ToastNotification toast={toast} onClose={() => setToast(null)} />
-
-      <DeleteConfirmModal
+      ) : (
+        <div className="space-y-6">
+          <DeleteConfirmModal
         open={Boolean(deleteTarget)}
         title={
           deleteTarget?.kind === "room"
@@ -229,6 +238,11 @@ export default function KamarManager({
           Daftar Tipe Kamar ({rooms.length})
         </h2>
 
+        {rooms.length === 0 ? (
+          <p className="py-6 text-center font-flux text-[15px] text-[#6B6A66]">
+            Belum ada tipe kamar. Klik + Tambah Kamar untuk menambahkan.
+          </p>
+        ) : (
         <div className="divide-y divide-[#E2E2E0]">
           {rooms.map((room) => {
             const cover =
@@ -294,6 +308,7 @@ export default function KamarManager({
             );
           })}
         </div>
+        )}
       </section>
 
       {/* Kelola Fasilitas Kamar & Bersama */}
@@ -352,6 +367,11 @@ export default function KamarManager({
         </form>
 
         {/* Daftar Tag Fasilitas */}
+        {visibleFacilities.length === 0 ? (
+          <p className="py-3 font-flux text-[15px] text-[#6B6A66]">
+            Belum ada fasilitas di kategori ini.
+          </p>
+        ) : (
         <div className="flex flex-wrap gap-2.5">
           {visibleFacilities.map((fac) => (
             <span
@@ -376,7 +396,10 @@ export default function KamarManager({
             </span>
           ))}
         </div>
+        )}
       </section>
-    </div>
+        </div>
+      )}
+    </>
   );
 }

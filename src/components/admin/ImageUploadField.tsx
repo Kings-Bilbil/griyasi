@@ -6,6 +6,58 @@ import ImageCropModal, {
   type CropPreset,
 } from "@/components/admin/ImageCropModal";
 
+const MAX_RAW_SELECT_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+const DIRECT_COMPRESS_THRESHOLD = 3.2 * 1024 * 1024;
+
+async function compressDirectImageIfNeeded(file: File): Promise<File> {
+  if (file.size <= DIRECT_COMPRESS_THRESHOLD) {
+    return file;
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("Gagal membaca foto."));
+    reader.onerror = () => reject(new Error("Gagal membaca foto."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Gagal memproses foto."));
+    el.src = dataUrl;
+  });
+
+  const maxDim = 1920;
+  const scale = Math.min(
+    1,
+    maxDim / Math.max(img.naturalWidth, img.naturalHeight)
+  );
+  const targetW = Math.max(1, Math.round(img.naturalWidth * scale));
+  const targetH = Math.max(1, Math.round(img.naturalHeight * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob((res) => resolve(res), "image/jpeg", 0.84)
+  );
+  if (!blob) return file;
+
+  return new File([blob], "photo.jpg", { type: "image/jpeg" });
+}
+
 interface ImageUploadFieldProps {
   label: string;
   value: string;
@@ -30,6 +82,33 @@ function BorderMatchedPreview({
       Belum ada foto
     </div>
   );
+
+  if (borderPreset === "hero-banner") {
+    return (
+      <div
+        style={{
+          backgroundImage:
+            "linear-gradient(45deg, #EBEBE7 25%, transparent 25%), linear-gradient(-45deg, #EBEBE7 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #EBEBE7 75%), linear-gradient(-45deg, transparent 75%, #EBEBE7 75%)",
+          backgroundSize: "20px 20px",
+          backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
+          backgroundColor: "#F7F7F5",
+        }}
+        className="w-full sm:w-[240px] h-[160px] rounded-[14px] border border-[#E2E2E0] overflow-hidden shrink-0 flex items-center justify-center p-2"
+      >
+        {value ? (
+          <img
+            src={value}
+            alt={label}
+            className="w-full h-full object-contain"
+          />
+        ) : (
+          <span className="font-flux text-[14px] text-[#6B6A66]">
+            Belum ada foto
+          </span>
+        )}
+      </div>
+    );
+  }
 
   if (borderPreset === "hero-arch") {
     return (
@@ -189,8 +268,8 @@ export default function ImageUploadField({
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Ukuran file maksimal 5 MB.");
+    if (file.size > MAX_RAW_SELECT_BYTES) {
+      setError("Ukuran file terlalu besar (maks. 10 MB sebelum penyesuaian).");
       return;
     }
 
@@ -211,7 +290,12 @@ export default function ImageUploadField({
     }
 
     try {
-      await uploadFileToServer(file);
+      const prepared = await compressDirectImageIfNeeded(file);
+      if (prepared.size > MAX_UPLOAD_BYTES) {
+        setError("Ukuran foto maksimal 4 MB.");
+        return;
+      }
+      await uploadFileToServer(prepared);
     } catch {
       // Error state already set
     }
@@ -279,7 +363,7 @@ export default function ImageUploadField({
           <div className="space-y-2 pt-0.5">
             {actionButtons}
             <p className="font-flux text-[13px] leading-[18px] text-[#6B6A66]">
-              JPG, PNG, atau WEBP. Maks. 5 MB.
+              JPG, PNG, atau WEBP. Maks. 4 MB.
             </p>
             {error && (
               <p className="font-flux text-[14px] text-[#B42318]">{error}</p>
@@ -299,10 +383,12 @@ export default function ImageUploadField({
               borderPreset={borderPreset}
             />
 
-            <div className="space-y-2.5">
+              <div className="space-y-2.5">
               {actionButtons}
               <p className="font-flux text-[14px] leading-[20px] text-[#6B6A66]">
-                JPG, PNG, atau WEBP. Maks. 5 MB.
+                {borderPreset === "hero-banner"
+                  ? "Disarankan PNG tanpa latar (transparan). Maks. 4 MB."
+                  : "JPG, PNG, atau WEBP. Maks. 4 MB."}
               </p>
             </div>
           </div>

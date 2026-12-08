@@ -1,3 +1,44 @@
+function collectAllowedHosts(request: Request): string[] {
+  const hosts: string[] = [];
+
+  const directHost = request.headers.get("host");
+  if (directHost) {
+    hosts.push(
+      ...directHost
+        .split(",")
+        .map((v) => v.trim().toLowerCase())
+        .filter(Boolean)
+    );
+  }
+
+  if (process.env.VERCEL === "1") {
+    const forwardedHost = request.headers.get("x-forwarded-host");
+    if (forwardedHost) {
+      hosts.push(
+        ...forwardedHost
+          .split(",")
+          .map((v) => v.trim().toLowerCase())
+          .filter(Boolean)
+      );
+    }
+  }
+
+  const configuredUrls = [
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+  ];
+  for (const raw of configuredUrls) {
+    if (!raw) continue;
+    try {
+      hosts.push(new URL(raw).host.toLowerCase());
+    } catch {
+      // Abaikan URL env yang tidak valid
+    }
+  }
+
+  return Array.from(new Set(hosts));
+}
+
 /**
  * Memastikan request mutasi/autentikasi berasal dari origin yang sama
  * untuk mencegah serangan Cross-Site Request Forgery (CSRF).
@@ -8,26 +49,28 @@ export function isSameOriginRequest(request: Request): boolean {
     return false;
   }
 
-  const origin = request.headers.get("origin");
-  if (!origin) {
-    return true;
+  const sourceUrl =
+    request.headers.get("origin") || request.headers.get("referer");
+  if (!sourceUrl) {
+    return secFetchSite === "same-origin";
   }
 
-  const candidateHosts = [
-    request.headers.get("x-forwarded-host"),
-    request.headers.get("host"),
-  ]
-    .flatMap((val) => (val ? val.split(",") : []))
-    .map((val) => val.trim().toLowerCase())
-    .filter(Boolean);
-
+  const candidateHosts = collectAllowedHosts(request);
   if (candidateHosts.length === 0) {
     return false;
   }
 
   try {
-    const parsedOrigin = new URL(origin);
-    return candidateHosts.includes(parsedOrigin.host.toLowerCase());
+    const parsedSource = new URL(sourceUrl);
+    if (
+      process.env.NODE_ENV === "production" &&
+      parsedSource.protocol !== "https:" &&
+      parsedSource.hostname !== "localhost" &&
+      parsedSource.hostname !== "127.0.0.1"
+    ) {
+      return false;
+    }
+    return candidateHosts.includes(parsedSource.host.toLowerCase());
   } catch {
     return false;
   }
@@ -38,7 +81,9 @@ export function isSameOriginRequest(request: Request): boolean {
  */
 export function extractClientIp(request: Request): string {
   const singleHop =
-    request.headers.get("x-vercel-forwarded-for") ||
+    (process.env.VERCEL === "1"
+      ? request.headers.get("x-vercel-forwarded-for")
+      : null) ||
     request.headers.get("cf-connecting-ip") ||
     request.headers.get("x-real-ip");
 

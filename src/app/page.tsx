@@ -3,6 +3,7 @@ import { getCachedPublicHomeData, getCachedSiteProfile } from "@/lib/cms-cache";
 import { buildWhatsAppUrl, formatRupiah } from "@/lib/utils/format";
 import { getSiteUrl, serializeJsonLd } from "@/lib/seo";
 import Navbar from "@/components/public/Navbar";
+import IntroSplash from "@/components/public/IntroSplash";
 import HeroSection from "@/components/public/HeroSection";
 import AboutSection, { type HighlightItem } from "@/components/public/AboutSection";
 import RoomsSection from "@/components/public/RoomsSection";
@@ -50,8 +51,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const [profile, settings, rooms, sharedFacilities, testimonials] =
-    await getCachedPublicHomeData();
+  const [
+    profile,
+    settings,
+    rooms,
+    sharedFacilities,
+    testimonials,
+    ruleCategories,
+  ] = await getCachedPublicHomeData();
 
   if (!profile || !settings) {
     return (
@@ -90,7 +97,6 @@ export default async function HomePage() {
     facilities: room.facilities.map((rf) => rf.facility),
   }));
 
-  // Bangun JSON-LD Structured Data (Local SEO LodgingBusiness)
   const siteUrl = getSiteUrl();
   const monthlyPrices = rooms.map((r) => r.priceMonthly);
   const priceRange =
@@ -100,15 +106,23 @@ export default async function HomePage() {
         )} / bulan`
       : undefined;
 
-  const avgRating =
-    testimonials.length > 0
-      ? Number(
-          (
-            testimonials.reduce((acc, t) => acc + t.rating, 0) /
-            testimonials.length
-          ).toFixed(1)
-        )
-      : undefined;
+  const parsedGoogleRating = Number(profile.googleRating.replace(",", "."));
+  const seoRatingValue = Number.isFinite(parsedGoogleRating)
+    ? parsedGoogleRating
+    : testimonials.length > 0
+    ? Number(
+        (
+          testimonials.reduce((acc, t) => acc + t.rating, 0) /
+          testimonials.length
+        ).toFixed(1)
+      )
+    : undefined;
+  const seoReviewCount =
+    profile.googleReviewCount > 0
+      ? profile.googleReviewCount
+      : testimonials.length;
+  const hasRules = ruleCategories.length > 0;
+  const hasTestimonials = testimonials.length > 0;
 
   const imageAbsoluteUrl = profile.heroImageUrl.startsWith("https://")
     ? profile.heroImageUrl
@@ -136,12 +150,12 @@ export default async function HomePage() {
       name: f.name,
       value: true,
     })),
-    ...(avgRating
+    ...(profile.showRating && seoRatingValue && seoReviewCount > 0
       ? {
           aggregateRating: {
             "@type": "AggregateRating",
-            ratingValue: avgRating,
-            reviewCount: testimonials.length,
+            ratingValue: seoRatingValue,
+            reviewCount: seoReviewCount,
             bestRating: 5,
             worstRating: 1,
           },
@@ -151,14 +165,19 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#1A1A1A]">
-      {/* Structured Data JSON-LD untuk Local SEO Google */}
+      <IntroSplash />
+
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       {/* 1. Header / Navbar */}
-      <Navbar brandName={profile.brandName} />
+      <Navbar
+        brandName={profile.brandName}
+        hasRules={hasRules}
+        hasTestimonials={hasTestimonials}
+      />
 
       <main className="flex-1">
         {/* 2. Beranda (Hero) */}
@@ -166,17 +185,16 @@ export default async function HomePage() {
           title={profile.heroTitle}
           subtitle={profile.heroSubtitle}
           imageUrl={profile.heroImageUrl}
-          kitchenImageUrl={profile.aboutImageUrl}
           ctaText={profile.heroCtaText}
-          waUrl={generalWaUrl}
+          showRating={profile.showRating}
+          googleRating={profile.googleRating}
+          googleReviewCount={profile.googleReviewCount}
         />
 
         {/* 3. Tentang Kami */}
         <AboutSection
           title={profile.aboutTitle}
           description={profile.aboutDescription}
-          imageUrl={profile.aboutImageUrl}
-          galleryImages={profile.aboutGallery}
           highlights={highlights}
         />
 
@@ -189,15 +207,21 @@ export default async function HomePage() {
         />
 
         {/* 5. Peraturan Kost */}
-        <RulesSection />
+        <RulesSection categories={ruleCategories} />
 
         {/* 6. Ulasan Penghuni */}
-        <TestimonialsSection testimonials={testimonials} />
+        <TestimonialsSection
+          testimonials={testimonials}
+          showRating={profile.showRating}
+          googleRating={profile.googleRating}
+          googleReviewCount={profile.googleReviewCount}
+        />
       </main>
 
       {/* 7. Footer + Floating WA */}
       <FooterSection
         brandName={profile.brandName}
+        footerDescription={settings.footerDescription}
         addressText={settings.addressText}
         addressLandmark={settings.addressLandmark}
         googleMapsUrl={settings.googleMapsUrl}

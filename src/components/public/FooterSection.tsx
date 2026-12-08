@@ -1,5 +1,8 @@
+import ScrollReveal from "./ScrollReveal";
+
 interface FooterSectionProps {
   brandName: string;
+  footerDescription?: string;
   addressText: string;
   addressLandmark: string;
   googleMapsUrl: string;
@@ -15,13 +18,6 @@ interface LandmarkRow {
   distance: string;
 }
 
-const DEFAULT_LANDMARKS: LandmarkRow[] = [
-  { name: "Universitas Terbuka Pontianak", distance: "293 m" },
-  { name: "PGSD FKIP Untan (Kampus 2)", distance: "411 m" },
-  { name: "Mama Market", distance: "480 m" },
-  { name: "RS Bhayangkara", distance: "± 850 m" },
-];
-
 function parseLandmarks(raw: string): LandmarkRow[] {
   const lines = raw
     .split(/\n+/)
@@ -29,7 +25,7 @@ function parseLandmarks(raw: string): LandmarkRow[] {
     .filter(Boolean);
 
   if (lines.length === 0) {
-    return DEFAULT_LANDMARKS;
+    return [];
   }
 
   return lines.map((line) => {
@@ -81,6 +77,7 @@ function formatDisplayPhone(num: string): string {
 
 export default function FooterSection({
   brandName,
+  footerDescription,
   addressText,
   addressLandmark,
   googleMapsUrl,
@@ -90,9 +87,6 @@ export default function FooterSection({
   instagramUrl,
   copyrightText,
 }: FooterSectionProps) {
-  const shortBrand = brandName.toLowerCase().includes("griya si")
-    ? "Griya SI"
-    : brandName;
   const safeGoogleMapsUrl = getSafeHttpsUrl(googleMapsUrl);
   const safeInstagramUrl = getSafeHttpsUrl(instagramUrl);
   const landmarks = parseLandmarks(addressLandmark);
@@ -102,98 +96,109 @@ export default function FooterSection({
   return (
     <footer className="bg-white pt-14 md:pt-[64px] pb-8 px-6 md:px-[32px] border-t border-[#EDEDEB] relative">
       <div className="max-w-[1200px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,624px)_minmax(0,528px)] gap-12 items-start">
-        {/* Kolom Kiri: Nama Kost, Alamat & Landmark Terdekat */}
-        <div className="space-y-6">
-          <div>
-            <h3 className="font-jakarta font-bold text-[34px] sm:text-[38px] leading-[46px] text-[#1A1A1A]">
-              {shortBrand}
-            </h3>
-            <p className="font-jakarta font-medium text-[17px] leading-[22px] text-[#1A1A1A] mt-1">
-              Kost
+        {/* Kolom Kiri: Logo Kost, Deskripsi, Alamat & Landmark Terdekat */}
+        <ScrollReveal>
+          <div className="space-y-6">
+            <div>
+              <img
+                src="/figma/logo-griya-si.png"
+                alt={brandName}
+                className="h-[72px] sm:h-[83px] w-auto object-contain"
+              />
+            </div>
+
+            {footerDescription && footerDescription.trim() !== "" && (
+              <p className="font-jakarta font-normal text-[15px] leading-[24px] text-[#3A3A3A]">
+                {footerDescription}
+              </p>
+            )}
+
+            <p className="font-jakarta font-normal text-[15px] leading-[24px] text-[#555555]">
+              {addressText}
             </p>
-          </div>
 
-          <p className="font-jakarta font-normal text-[15px] leading-[24px] text-[#555555]">
-            {addressText}
-          </p>
-
-          <div className="divide-y divide-[#E2E2E0] border-b border-[#E2E2E0]">
-            {landmarks.map((item, idx) => (
-              <div
-                key={idx}
-                className="py-3 flex items-center justify-between gap-4 font-jakarta text-[15px] leading-[24px]"
-              >
-                <span className="text-[#1A1A1A]">{item.name}</span>
-                {item.distance && (
-                  <span className="text-[#555555] shrink-0 text-right">
-                    {item.distance}
-                  </span>
-                )}
+            {landmarks.length > 0 && (
+              <div className="divide-y divide-[#E2E2E0] border-b border-[#E2E2E0]">
+                {landmarks.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="py-3 flex items-center justify-between gap-4 font-jakarta text-[15px] leading-[24px]"
+                  >
+                    <span className="text-[#1A1A1A]">{item.name}</span>
+                    {item.distance && (
+                      <span className="text-[#555555] shrink-0 text-right">
+                        {item.distance}
+                      </span>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Kolom Kanan: Peta Google Maps, Kontak & Copyright */}
-        <div className="flex flex-col">
-          <div className="relative h-[225px] w-full rounded-[24px] overflow-hidden bg-[#DADAD6]">
-            <iframe
-              title="Peta Lokasi Griya SI Kost"
-              src={embedMapSrc}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="w-full h-full border-0"
-            />
-            {safeGoogleMapsUrl && (
-              <a
-                href={safeGoogleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="absolute left-4 bottom-4 bg-white hover:bg-[#F5F5F3] rounded-[12px] px-4 py-3 font-jakarta font-semibold text-[14px] leading-[20px] text-[#1A1A1A] shadow-md transition"
-              >
-                Buka di Google Maps ↗
-              </a>
             )}
           </div>
+        </ScrollReveal>
 
-          <div className="pt-[28px] space-y-4">
-            <h4 className="font-jakarta font-bold text-[22px] leading-[28px] text-[#1A1A1A]">
-              Kontak
-            </h4>
-            <div className="space-y-2 font-jakarta text-[15px] leading-[24px] text-[#555555]">
-              <p>
-                WhatsApp:{" "}
+        {/* Kolom Kanan: Peta Google Maps, Kontak & Copyright */}
+        <ScrollReveal delay={110}>
+          <div className="flex flex-col">
+            <div className="relative h-[225px] w-full rounded-[24px] overflow-hidden bg-[#DADAD6]">
+              <iframe
+                title="Peta Lokasi Griya SI Kost"
+                src={embedMapSrc}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="w-full h-full border-0"
+              />
+              {safeGoogleMapsUrl && (
                 <a
-                  href={waUrl}
+                  href={safeGoogleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#F26A1B] transition"
+                  className="absolute left-4 bottom-4 bg-white hover:bg-[#F5F5F3] rounded-[12px] px-4 py-3 font-jakarta font-semibold text-[14px] leading-[20px] text-[#1A1A1A] shadow-md transition"
                 >
-                  {formatDisplayPhone(whatsappNumber)}
+                  Buka di Google Maps ↗
                 </a>
-              </p>
-              <p>Survei kamar: {surveyHours}</p>
-              {safeInstagramUrl && (
+              )}
+            </div>
+
+            <div className="pt-[28px] space-y-4">
+              <h4 className="font-jakarta font-bold text-[22px] leading-[28px] text-[#1A1A1A]">
+                Kontak
+              </h4>
+              <div className="space-y-2 font-jakarta text-[15px] leading-[24px] text-[#555555]">
                 <p>
+                  WhatsApp:{" "}
                   <a
-                    href={safeInstagramUrl}
+                    href={waUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-[#F26A1B] transition"
                   >
-                    {formatInstagramLabel(safeInstagramUrl)}
+                    {formatDisplayPhone(whatsappNumber)}
                   </a>
                 </p>
-              )}
+                <p>Survei kamar: {surveyHours}</p>
+                {safeInstagramUrl && (
+                  <p>
+                    <a
+                      href={safeInstagramUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-[#F26A1B] transition"
+                    >
+                      {formatInstagramLabel(safeInstagramUrl)}
+                    </a>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-[40px]">
+              <p className="font-jakarta text-[14px] leading-[22px] text-[#555555]">
+                {copyrightText}
+              </p>
             </div>
           </div>
-
-          <div className="pt-[40px]">
-            <p className="font-jakarta text-[14px] leading-[22px] text-[#555555]">
-              {copyrightText}
-            </p>
-          </div>
-        </div>
+        </ScrollReveal>
       </div>
 
       {/* Floating WhatsApp Button (sesuai Figma 1:1907) */}

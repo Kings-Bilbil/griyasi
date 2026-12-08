@@ -1,4 +1,4 @@
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB
 
 export type ValidImageResult =
   | { valid: true; extension: "jpg" | "png" | "webp"; mimeType: string }
@@ -10,7 +10,7 @@ export function validateImageBuffer(buffer: Buffer): ValidImageResult {
   }
 
   if (buffer.length > MAX_FILE_SIZE_BYTES) {
-    return { valid: false, error: "Ukuran foto maksimal 5 MB." };
+    return { valid: false, error: "Ukuran foto maksimal 4 MB." };
   }
 
   // Cek Magic Bytes (tanda tangan asli di byte awal file)
@@ -25,7 +25,11 @@ export function validateImageBuffer(buffer: Buffer): ValidImageResult {
     buffer[0] === 0x89 &&
     buffer[1] === 0x50 &&
     buffer[2] === 0x4e &&
-    buffer[3] === 0x47;
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a;
 
   const isWebp =
     buffer.length >= 12 &&

@@ -44,23 +44,30 @@ async function main() {
     create: {
       id: 1,
       brandName: "Griya SI Kost dan Homestay",
-      heroTitle: "Kost Bersih,\nAman, dan Nyaman.",
-      heroSubtitle:
-        "Kost campur strategis di tengah kota. Dekat dengan pusat kuliner, Rumah Sakit, GOR, dan masjid.",
+      heroTitle: "Griya SI Kost",
+      heroSubtitle: "Kost Bersih, Aman, dan Nyaman",
       heroImageUrl: "/figma/hero-room.png",
       heroCtaText: "Tanya Ketersediaan Kamar",
-      aboutTitle: "Tentang Kami",
+      aboutTitle: "Tentang Kost Kami",
       aboutDescription:
         "Kost campur untuk putra atau putri yang terletak di tengah kota. Dekat dengan fasilitas umum seperti GOR, Polres, masjid, rumah sakit, dan pusat kuliner.",
       aboutImageUrl: "/figma/hero-kitchen.png",
       highlights: [
-        { icon: "Clock", title: "Akses 24 jam", description: "Keluar masuk kapan saja" },
-        { icon: "Zap", title: "Listrik termasuk", description: "Harga sudah termasuk listrik" },
-        { icon: "Users", title: "Boleh pasutri", description: "Maksimal 2 orang per kamar" },
-        { icon: "MapPin", title: "Lokasi strategis", description: "Dekat GOR, Polres, masjid, rumah sakit, kuliner" },
+        { icon: "ShieldCheck", title: "Aman & Terjaga", description: "CCTV aktif dan akses 24 jam untuk penghuni." },
+        { icon: "Sparkles", title: "Bersih & Nyaman", description: "Kamar dan area bersama dirawat setiap hari." },
+        { icon: "CalendarClock", title: "Sewa Fleksibel", description: "Tersedia sewa harian, bulanan, dan tahunan." },
+        { icon: "MapPin", title: "Lokasi Strategis", description: "Dekat kampus, rumah sakit, dan pusat kota." },
       ],
     },
   });
+
+  await prisma.$executeRaw`
+    UPDATE site_profile
+    SET show_rating = COALESCE(show_rating, 1),
+        google_rating = COALESCE(NULLIF(google_rating, ''), '4,6'),
+        google_review_count = COALESCE(google_review_count, 12)
+    WHERE id = 1
+  `;
 
   const defaultAboutGallery = [
     "/figma/tentang-kamar.png",
@@ -312,6 +319,64 @@ async function main() {
           sortOrder: 12,
         },
       ],
+    });
+  }
+
+  // 8. Seed 4 Kategori Peraturan Kost Awal (bila masih kosong)
+  const existingRuleCats = await prisma.$queryRaw<{ cnt: bigint }[]>`
+    SELECT COUNT(*) AS cnt FROM rule_categories
+  `;
+  if (Number(existingRuleCats[0]?.cnt || 0) === 0) {
+    const initialRules = [
+      {
+        name: "Aturan Umum",
+        shortDesc: "Akses dan persyaratan dasar",
+        colorKey: "clementine",
+        items: [
+          "Akses 24 jam",
+          "Bukan kost bebas",
+          "Khusus mahasiswa",
+          "Khusus karyawan",
+          "Wajib sertakan KTP saat pengajuan sewa",
+          "Wajib lampirkan KTP saat check-in (sewa harian)",
+        ],
+      },
+      {
+        name: "Aturan Tamu",
+        shortDesc: "Kunjungan dan menginap",
+        colorKey: "terracotta",
+        items: ["Tamu bebas berkunjung", "Tamu menginap dikenakan biaya"],
+      },
+      {
+        name: "Aturan Penghuni",
+        shortDesc: "Kapasitas dan penggunaan kamar",
+        colorKey: "sage",
+        items: ["Maksimal 2 orang", "Boleh pasutri", "Kamar hanya bagi penyewa"],
+      },
+      {
+        name: "Aturan Lainnya",
+        shortDesc: "Biaya dan kerusakan",
+        colorKey: "oat",
+        items: ["Harga sudah termasuk listrik", "Denda kerusakan barang kost"],
+      },
+    ];
+
+    await prisma.$transaction(async (tx) => {
+      for (let i = 0; i < initialRules.length; i++) {
+        const cat = initialRules[i];
+        await tx.$executeRaw`
+          INSERT INTO rule_categories (name, short_desc, color_key, sort_order, created_at, updated_at)
+          VALUES (${cat.name}, ${cat.shortDesc}, ${cat.colorKey}, ${i + 1}, NOW(3), NOW(3))
+        `;
+        const idRow = await tx.$queryRaw<{ id: number }[]>`SELECT LAST_INSERT_ID() AS id`;
+        const categoryId = Number(idRow[0]?.id || 0);
+        for (let j = 0; j < cat.items.length; j++) {
+          await tx.$executeRaw`
+            INSERT INTO rule_items (category_id, content, sort_order)
+            VALUES (${categoryId}, ${cat.items[j]}, ${j + 1})
+          `;
+        }
+      }
     });
   }
 

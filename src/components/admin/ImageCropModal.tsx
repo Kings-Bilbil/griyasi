@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 
-export type CropPreset = "hero-arch" | "hero-kitchen" | "about-card" | "room-card";
+export type CropPreset =
+  | "hero-banner"
+  | "hero-arch"
+  | "hero-kitchen"
+  | "about-card"
+  | "room-card"
+  | "room-detail";
 
 interface PresetConfig {
   label: string;
@@ -14,9 +20,21 @@ interface PresetConfig {
   stageBg: string;
   frameClass: string;
   radiusClass: string;
+  preserveTransparency?: boolean;
 }
 
 export const CROP_PRESET_CONFIG: Record<CropPreset, PresetConfig> = {
+  "hero-banner": {
+    label: "Foto Utama Beranda (Hero 19:12)",
+    hint: "Geser atau zoom foto agar rumah tampak pas. Disarankan PNG transparan agar menyatu mulus dengan latar putih beranda.",
+    outW: 1200,
+    outH: 758,
+    aspect: 950 / 600,
+    stageBg: "bg-white border border-[#E6E6E2]",
+    frameClass: "w-full max-w-[520px] aspect-[950/600]",
+    radiusClass: "rounded-[18px]",
+    preserveTransparency: true,
+  },
   "hero-arch": {
     label: "Border Foto Utama Beranda (Lengkung 4:5)",
     hint: "Geser atau zoom foto agar bagian utama terlihat jelas di dalam bingkai lengkung, tanpa tertutup label \"Akses 24 jam\" & \"Dapur bersama\".",
@@ -48,14 +66,24 @@ export const CROP_PRESET_CONFIG: Record<CropPreset, PresetConfig> = {
     radiusClass: "rounded-[24px]",
   },
   "room-card": {
-    label: "Border Kartu Tipe Kamar (2:1)",
-    hint: "Sesuaikan bagian utama kamar agar tampak proporsional di dalam bingkai kartu Tipe Kamar di halaman utama.",
+    label: "Border Foto Sampul Kartu Kamar (2:1)",
+    hint: "Sesuaikan posisi foto untuk tampilan Sampul pada kartu Tipe Kamar di halaman utama (rasio 2:1).",
     outW: 1200,
     outH: 600,
     aspect: 2 / 1,
     stageBg: "bg-[#EDEDEB]",
     frameClass: "w-full max-w-[480px] aspect-[2/1]",
-    radiusClass: "rounded-t-[24px] rounded-b-[8px]",
+    radiusClass: "rounded-t-[24px] rounded-b-[12px] border-[3px] border-[#E07A1F]",
+  },
+  "room-detail": {
+    label: "Border Foto Lihat Detail (Pop-up ~1:1)",
+    hint: "Sesuaikan posisi foto agar tampak proporsional di dalam bingkai pop-up Lihat Detail Kamar (472 × 460).",
+    outW: 944,
+    outH: 920,
+    aspect: 472 / 460,
+    stageBg: "bg-[#F5F5F3] border border-[#E6E6E2]",
+    frameClass: "w-[280px] sm:w-[340px] aspect-[472/460]",
+    radiusClass: "rounded-[20px]",
   },
 };
 
@@ -245,24 +273,61 @@ function ImageCropModalContent({
       const drawW = dispW * ratio;
       const drawH = dispH * ratio;
 
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, cfg.outW, cfg.outH);
+      if (!cfg.preserveTransparency) {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, cfg.outW, cfg.outH);
+      } else {
+        ctx.clearRect(0, 0, cfg.outW, cfg.outH);
+      }
       ctx.drawImage(imgEl, drawX, drawY, drawW, drawH);
 
-      const blob = await new Promise<Blob | null>((resolve, reject) => {
-        try {
-          canvas.toBlob((result) => resolve(result), "image/jpeg", 0.9);
-        } catch (err) {
-          reject(err);
+      const exportBlob = (mimeType: string, quality?: number) =>
+        new Promise<Blob | null>((resolve, reject) => {
+          try {
+            canvas.toBlob((result) => resolve(result), mimeType, quality);
+          } catch (err) {
+            reject(err);
+          }
+        });
+
+      let blob: Blob | null = null;
+      let ext = "jpg";
+      let finalMime = "image/jpeg";
+
+      if (cfg.preserveTransparency) {
+        blob = await exportBlob("image/png");
+        ext = "png";
+        finalMime = "image/png";
+        if (blob && blob.size > 3.5 * 1024 * 1024) {
+          const webpBlob = await exportBlob("image/webp", 0.9);
+          if (webpBlob) {
+            blob = webpBlob;
+            ext = "webp";
+            finalMime = "image/webp";
+          }
+          if (blob.size > 3.8 * 1024 * 1024) {
+            const smallerWebp = await exportBlob("image/webp", 0.8);
+            if (smallerWebp) {
+              blob = smallerWebp;
+            }
+          }
         }
-      });
+      } else {
+        blob = await exportBlob("image/jpeg", 0.9);
+        if (blob && blob.size > 3.8 * 1024 * 1024) {
+          const smallerJpeg = await exportBlob("image/jpeg", 0.78);
+          if (smallerJpeg) {
+            blob = smallerJpeg;
+          }
+        }
+      }
 
       if (!blob) {
         throw new Error("Gagal menghasilkan gambar terpotong.");
       }
 
-      const croppedFile = new File([blob], "photo.jpg", {
-        type: "image/jpeg",
+      const croppedFile = new File([blob], `photo.${ext}`, {
+        type: finalMime,
       });
       await onConfirm(croppedFile);
     } catch (err) {
@@ -285,7 +350,20 @@ function ImageCropModalContent({
     <div
       ref={frameRef}
       onPointerDown={handlePointerDown}
-      className={`relative ${cfg.frameClass} ${cfg.radiusClass} overflow-hidden bg-stone-300 select-none touch-none ${
+      style={
+        cfg.preserveTransparency
+          ? {
+              backgroundImage:
+                "linear-gradient(45deg, #ECECE8 25%, transparent 25%), linear-gradient(-45deg, #ECECE8 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ECECE8 75%), linear-gradient(-45deg, transparent 75%, #ECECE8 75%)",
+              backgroundSize: "20px 20px",
+              backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
+              backgroundColor: "#FAFAF8",
+            }
+          : undefined
+      }
+      className={`relative ${cfg.frameClass} ${cfg.radiusClass} overflow-hidden ${
+        cfg.preserveTransparency ? "border border-[#E2E2E0]" : "bg-stone-300"
+      } select-none touch-none ${
         ready ? (dragging ? "cursor-grabbing" : "cursor-grab") : ""
       }`}
     >

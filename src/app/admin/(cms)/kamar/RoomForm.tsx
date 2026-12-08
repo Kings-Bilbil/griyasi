@@ -32,11 +32,13 @@ export default function RoomForm({
   roomFacilities,
   onDone,
   onSuccessToast,
+  onErrorToast,
 }: {
   room: RoomData | null;
   roomFacilities: FacilityOption[];
   onDone: () => void;
   onSuccessToast?: (msg: string) => void;
+  onErrorToast?: (msg: string) => void;
 }) {
   const [name, setName] = useState(room?.name || "");
   const [roomSize, setRoomSize] = useState(room?.roomSize || "3 x 4 m");
@@ -56,6 +58,16 @@ export default function RoomForm({
   const [saving, setSaving] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!prev[key] && !prev.server) return prev;
+      const next = { ...prev };
+      delete next[key];
+      delete next.server;
+      return next;
+    });
+  }
 
   function toggleFacility(id: number) {
     setFacilityIds((prev) =>
@@ -106,6 +118,9 @@ export default function RoomForm({
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
+      onErrorToast?.(
+        `Periksa kembali ${Object.keys(errors).length} isian yang ditandai merah.`
+      );
       return;
     }
 
@@ -130,6 +145,7 @@ export default function RoomForm({
 
       if (res.error) {
         setFieldErrors({ server: res.error });
+        onErrorToast?.(res.error);
         return;
       }
 
@@ -138,9 +154,11 @@ export default function RoomForm({
       );
       onDone();
     } catch {
+      const message = "Terjadi kesalahan koneksi saat menyimpan kamar.";
       setFieldErrors({
-        server: "Terjadi kesalahan koneksi saat menyimpan kamar.",
+        server: message,
       });
+      onErrorToast?.(message);
     } finally {
       setSaving(false);
     }
@@ -195,7 +213,10 @@ export default function RoomForm({
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                clearFieldError("name");
+              }}
               placeholder="Contoh: Kamar AC"
               className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
                 fieldErrors.name
@@ -217,7 +238,10 @@ export default function RoomForm({
             <input
               type="text"
               value={roomSize}
-              onChange={(e) => setRoomSize(e.target.value)}
+              onChange={(e) => {
+                setRoomSize(e.target.value);
+                clearFieldError("roomSize");
+              }}
               placeholder="Contoh: 3,5 x 4 m"
               className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
                 fieldErrors.roomSize
@@ -250,7 +274,10 @@ export default function RoomForm({
               <input
                 type="number"
                 value={priceDaily}
-                onChange={(e) => setPriceDaily(e.target.value)}
+                onChange={(e) => {
+                  setPriceDaily(e.target.value);
+                  clearFieldError("priceDaily");
+                }}
                 placeholder=""
                 className="flex-1 min-w-0 h-full bg-transparent pl-2.5 pr-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none"
               />
@@ -282,7 +309,10 @@ export default function RoomForm({
                 type="text"
                 inputMode="numeric"
                 value={priceMonthly}
-                onChange={(e) => setPriceMonthly(e.target.value)}
+                onChange={(e) => {
+                  setPriceMonthly(e.target.value);
+                  clearFieldError("priceMonthly");
+                }}
                 placeholder="1400000"
                 className="flex-1 min-w-0 h-full bg-transparent pl-2.5 pr-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none"
               />
@@ -309,7 +339,10 @@ export default function RoomForm({
               <input
                 type="number"
                 value={priceYearly}
-                onChange={(e) => setPriceYearly(e.target.value)}
+                onChange={(e) => {
+                  setPriceYearly(e.target.value);
+                  clearFieldError("priceYearly");
+                }}
                 placeholder=""
                 className="flex-1 min-w-0 h-full bg-transparent pl-2.5 pr-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none"
               />
@@ -330,11 +363,17 @@ export default function RoomForm({
             Foto Kamar
           </h2>
           <p className="font-flux text-[15px] text-[#555555] mt-1">
-            Klik foto untuk menjadikannya sampul. JPG, PNG, atau WEBP, maks. 5 MB.
+            Klik foto untuk pratinjau Lihat Detail, atau tekan tombol Jadikan Sampul. JPG, PNG, atau WEBP, maks. 4 MB.
           </p>
         </div>
 
-        <MultiImageUploader images={images} onChange={setImages} />
+        <MultiImageUploader
+          images={images}
+          onChange={(next) => {
+            setImages(next);
+            clearFieldError("images");
+          }}
+        />
 
         {fieldErrors.images && (
           <p className="font-flux text-[14px] text-[#B42318]">

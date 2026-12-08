@@ -4,8 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { validateImageBuffer } from "@/lib/security/file-validator";
 import { isSameOriginRequest } from "@/lib/security/origin";
+import {
+  checkLoginRateLimit,
+  recordFailedLogin,
+} from "@/lib/security/rate-limit";
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+const MAX_UPLOADS_PER_WINDOW = 30;
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
@@ -25,7 +30,30 @@ export async function POST(request: Request) {
     );
   }
 
+  const uploadKey = `upload:admin:${session.adminId}`;
+
   try {
+    const uploadLimit = await checkLoginRateLimit(
+      uploadKey,
+      MAX_UPLOADS_PER_WINDOW
+    );
+    if (!uploadLimit.allowed) {
+      return NextResponse.json(
+        {
+          error: `Batas unggah foto tercapai. Coba lagi dalam ${Math.ceil(
+            uploadLimit.retryAfterSeconds / 60
+          )} menit.`,
+        },
+        {
+          status: 429,
+          headers: {
+            ...NO_STORE_HEADERS,
+            "Retry-After": String(uploadLimit.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get("file");
 
@@ -46,7 +74,7 @@ export async function POST(request: Request) {
 
     if (file.size > MAX_UPLOAD_BYTES) {
       return NextResponse.json(
-        { error: "Ukuran foto maksimal 5 MB." },
+        { error: "Ukuran foto maksimal 4 MB." },
         { status: 413, headers: NO_STORE_HEADERS }
       );
     }
@@ -62,6 +90,8 @@ export async function POST(request: Request) {
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
+
+    await recordFailedLogin(uploadKey);
 
     // 3. Simpan ke tabel persisten MySQL media_files (kompatibel penuh di Vercel Serverless & Hostinger)
     const safeFilename = `${crypto.randomUUID()}.${check.extension}`;

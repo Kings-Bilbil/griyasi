@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 export default function DeleteConfirmModal({
   open,
   title,
@@ -15,12 +17,23 @@ export default function DeleteConfirmModal({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  useEffect(() => {
+    if (!open || loading) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, loading, onCancel]);
+
   if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[3px] flex items-center justify-center p-4"
-      onClick={onCancel}
+      onClick={() => {
+        if (!loading) onCancel();
+      }}
       role="dialog"
       aria-modal="true"
     >

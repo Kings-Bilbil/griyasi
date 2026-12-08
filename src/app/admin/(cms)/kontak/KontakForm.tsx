@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Plus, Trash2 } from "lucide-react";
 import { updateSiteSettings } from "./actions";
 import ToastNotification, {
   type ToastState,
@@ -20,6 +21,42 @@ export interface SettingsFormData {
   copyrightText: string;
 }
 
+interface LandmarkItem {
+  key: string;
+  name: string;
+  distance: string;
+}
+
+function parseLandmarkRows(raw: string): LandmarkItem[] {
+  const lines = raw
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    return [{ key: "lm-0", name: "", distance: "" }];
+  }
+  return lines.map((line, idx) => {
+    if (line.includes("|")) {
+      const [name, ...rest] = line.split("|");
+      return {
+        key: `lm-${idx}`,
+        name: name.trim(),
+        distance: rest.join("|").trim(),
+      };
+    }
+    return { key: `lm-${idx}`, name: line, distance: "" };
+  });
+}
+
+function serializeLandmarkRows(rows: LandmarkItem[]): string {
+  return rows
+    .filter((r) => r.name.trim().length > 0)
+    .map((r) =>
+      r.distance.trim() ? `${r.name.trim()} | ${r.distance.trim()}` : r.name.trim()
+    )
+    .join("\n");
+}
+
 function isValidHttpsUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw.trim());
@@ -29,6 +66,24 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
+function createSettingsSnapshot(
+  data: SettingsFormData,
+  landmarkRows: LandmarkItem[]
+): string {
+  return JSON.stringify({
+    whatsappNumber: data.whatsappNumber,
+    waGeneralMessage: data.waGeneralMessage,
+    waRoomTemplate: data.waRoomTemplate,
+    footerDescription: data.footerDescription,
+    addressText: data.addressText,
+    googleMapsUrl: data.googleMapsUrl,
+    surveyHours: data.surveyHours,
+    instagramUrl: data.instagramUrl,
+    copyrightText: data.copyrightText,
+    landmarks: landmarkRows.map(({ name, distance }) => ({ name, distance })),
+  });
+}
+
 export default function KontakForm({
   initialData,
 }: {
@@ -36,25 +91,53 @@ export default function KontakForm({
 }) {
   const router = useRouter();
   const [form, setForm] = useState<SettingsFormData>(initialData);
+  const [landmarks, setLandmarks] = useState<LandmarkItem[]>(() =>
+    parseLandmarkRows(initialData.addressLandmark)
+  );
+  const [savedSnapshot, setSavedSnapshot] = useState(() =>
+    createSettingsSnapshot(
+      initialData,
+      parseLandmarkRows(initialData.addressLandmark)
+    )
+  );
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<ToastState | null>(null);
+
+  const currentSnapshot = createSettingsSnapshot(form, landmarks);
+  const isDirty = currentSnapshot !== savedSnapshot;
+
+  function addLandmarkRow() {
+    setLandmarks((prev) => [
+      ...prev,
+      { key: `lm-new-${Date.now()}-${prev.length}`, name: "", distance: "" },
+    ]);
+  }
+
+  function updateLandmarkRow(
+    index: number,
+    field: "name" | "distance",
+    val: string
+  ) {
+    setLandmarks((prev) =>
+      prev.map((row, idx) => (idx === index ? { ...row, [field]: val } : row))
+    );
+  }
+
+  function removeLandmarkRow(index: number) {
+    setLandmarks((prev) => prev.filter((_, idx) => idx !== index));
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
     const errors: Record<string, string> = {};
-    const digitsOnly = form.whatsappNumber.replace(/\D/g, "");
-    if (
-      !/^[0-9+\-\s]{9,20}$/.test(form.whatsappNumber.trim()) ||
-      digitsOnly.length < 9 ||
-      digitsOnly.length > 15
-    ) {
+    if (!/^62[0-9]{8,13}$/.test(form.whatsappNumber.trim())) {
       errors.whatsappNumber =
-        "Nomor tidak valid (9–15 digit). Awali dengan 62 atau 08.";
+        "Nomor tidak valid. Awali dengan 62, tanpa spasi atau tanda hubung.";
     }
     if (!isValidHttpsUrl(form.googleMapsUrl)) {
-      errors.googleMapsUrl = "Link Google Maps harus berupa URL https:// yang valid.";
+      errors.googleMapsUrl = "Link harus diawali https://";
     }
     if (
       form.instagramUrl.trim() !== "" &&
@@ -65,14 +148,24 @@ export default function KontakForm({
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
+      setToast({
+        type: "error",
+        title: "Gagal menyimpan data",
+        message: `Periksa kembali ${Object.keys(errors).length} isian yang ditandai merah.`,
+      });
       return;
     }
 
     setFieldErrors({});
     setSaving(true);
 
+    const payload: SettingsFormData = {
+      ...form,
+      addressLandmark: serializeLandmarkRows(landmarks),
+    };
+
     try {
-      const res = await updateSiteSettings(form);
+      const res = await updateSiteSettings(payload);
 
       if (res.error) {
         setToast({
@@ -83,6 +176,7 @@ export default function KontakForm({
         return;
       }
 
+      setSavedSnapshot(currentSnapshot);
       setToast({
         type: "success",
         title: "Perubahan berhasil disimpan",
@@ -106,14 +200,36 @@ export default function KontakForm({
     <form onSubmit={handleSubmit} className="space-y-6">
       <ToastNotification toast={toast} onClose={() => setToast(null)} />
 
-      {/* Header Halaman */}
-      <div className="space-y-1">
-        <h1 className="font-afacad font-bold text-[28px] sm:text-[34px] leading-[1.2] text-[#1A1A1A]">
-          Pengaturan Kontak &amp; Footer
-        </h1>
-        <p className="font-flux text-[15px] sm:text-[17px] leading-[24px] text-[#6B6A66]">
-          Atur nomor WhatsApp, template pesan otomatis, alamat lengkap, patokan, Google Maps, dan jam survei.
-        </p>
+      {/* Header Halaman + Tombol Simpan Atas */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="font-afacad font-bold text-[28px] sm:text-[34px] leading-[1.2] text-[#1A1A1A]">
+              Pengaturan Kontak &amp; Footer
+            </h1>
+            <p className="font-flux text-[15px] sm:text-[17px] leading-[24px] text-[#6B6A66]">
+              Atur nomor WhatsApp, template pesan otomatis, alamat lengkap, patokan, Google Maps, dan jam survei.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full sm:w-auto h-[44px] px-[24px] rounded-full bg-[#F26A1B] hover:bg-[#e15e12] font-afacad font-medium text-[17px] text-white transition cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            {saving ? "Menyimpan..." : "Simpan Pengaturan"}
+          </button>
+        </div>
+
+        {isDirty && (
+          <div
+            role="status"
+            className="rounded-[12px] bg-[#FEF7EC] border border-[#F7C873] px-4 py-2.5 font-flux text-[14px] text-[#9A5B13]"
+          >
+            Ada perubahan yang belum disimpan — tekan{" "}
+            <strong>Simpan Pengaturan</strong> di pojok kanan atas agar tampil di landing page.
+          </div>
+        )}
       </div>
 
       {/* Banner Error Validasi */}
@@ -152,9 +268,16 @@ export default function KontakForm({
               type="text"
               required
               value={form.whatsappNumber}
-              onChange={(e) =>
-                setForm({ ...form, whatsappNumber: e.target.value })
-              }
+              onChange={(e) => {
+                setForm({ ...form, whatsappNumber: e.target.value });
+                if (fieldErrors.whatsappNumber) {
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.whatsappNumber;
+                    return next;
+                  });
+                }
+              }}
               placeholder="6281345988234"
               className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
                 fieldErrors.whatsappNumber
@@ -199,7 +322,7 @@ export default function KontakForm({
             className="w-full rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] py-2.5 font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
           />
           <p className="font-flux text-[14px] text-[#555555]">
-            Dipakai di tombol Kontak Footer dan Floating WhatsApp.
+            Dipakai di tombol Navbar, Hero, dan Footer.
           </p>
         </div>
 
@@ -248,44 +371,87 @@ export default function KontakForm({
             onChange={(e) =>
               setForm({ ...form, footerDescription: e.target.value })
             }
+            placeholder="Masukkan deskripsi singkat untuk footer"
             className="w-full rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] py-2.5 font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
-          <div className="space-y-1.5">
-            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
-              Alamat Lengkap
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={form.addressText}
-              onChange={(e) =>
-                setForm({ ...form, addressText: e.target.value })
-              }
-              className="w-full rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] py-2.5 font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
-            />
+        <div className="space-y-1.5">
+          <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Alamat Lengkap
+          </label>
+          <textarea
+            rows={3}
+            required
+            value={form.addressText}
+            onChange={(e) => setForm({ ...form, addressText: e.target.value })}
+            placeholder="Masukkan alamat lengkap"
+            className="w-full rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] py-2.5 font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+          />
+        </div>
+
+        {/* Tempat Terdekat (tampil di footer) */}
+        <div className="space-y-3">
+          <p className="font-flux font-semibold text-[16px] text-[#1A1A1A]">
+            Tempat Terdekat (tampil di footer)
+          </p>
+
+          <div className="space-y-3">
+            {landmarks.map((row, idx) => (
+              <div
+                key={row.key}
+                className="grid grid-cols-1 sm:grid-cols-[1fr_140px_40px] gap-2.5 items-end"
+              >
+                <div className="space-y-1">
+                  <label className="block font-flux text-[14px] text-[#555555]">
+                    Nama tempat
+                  </label>
+                  <input
+                    type="text"
+                    value={row.name}
+                    onChange={(e) =>
+                      updateLandmarkRow(idx, "name", e.target.value)
+                    }
+                    placeholder="Mis. Universitas Terbuka Pontianak"
+                    className="w-full h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[15px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block font-flux text-[14px] text-[#555555]">
+                    Jarak
+                  </label>
+                  <input
+                    type="text"
+                    value={row.distance}
+                    onChange={(e) =>
+                      updateLandmarkRow(idx, "distance", e.target.value)
+                    }
+                    placeholder="293 m"
+                    className="w-full h-[46px] rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] font-flux text-[15px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => removeLandmarkRow(idx)}
+                  aria-label={`Hapus tempat ${row.name || idx + 1}`}
+                  className="h-[46px] w-full sm:w-[40px] rounded-[12px] border border-[#FDA29B] bg-[#FEF3F2] hover:bg-[#FEE4E2] text-[#D92D20] flex items-center justify-center transition cursor-pointer"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            ))}
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block font-flux font-semibold text-[16px] text-[#1A1A1A]">
-              Patokan Jalan / Landmark
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={form.addressLandmark}
-              onChange={(e) =>
-                setForm({ ...form, addressLandmark: e.target.value })
-              }
-              placeholder={"Universitas Terbuka | 293 m\nRS Bhayangkara | ± 850 m"}
-              className="w-full rounded-[12px] bg-[#FAFAF8] border border-[#E2E2E0] px-[14px] py-2.5 font-flux text-[16px] text-[#1A1A1A] focus:border-[#F26A1B] focus:outline-none"
-            />
-            <p className="font-flux text-[13px] text-[#555555]">
-              Pisahkan nama tempat &amp; jarak dengan &quot;|&quot; di setiap baris.
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={addLandmarkRow}
+            className="h-[42px] px-4 rounded-[12px] border border-[#E2E2E0] bg-white hover:bg-[#FAFAF8] font-flux font-semibold text-[15px] text-[#1A1A1A] inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Plus className="size-4" />
+            <span>Tambah tempat</span>
+          </button>
         </div>
 
         <div className="space-y-1.5">
@@ -296,9 +462,16 @@ export default function KontakForm({
             type="text"
             required
             value={form.googleMapsUrl}
-            onChange={(e) =>
-              setForm({ ...form, googleMapsUrl: e.target.value })
-            }
+            onChange={(e) => {
+              setForm({ ...form, googleMapsUrl: e.target.value });
+              if (fieldErrors.googleMapsUrl) {
+                setFieldErrors((prev) => {
+                  const next = { ...prev };
+                  delete next.googleMapsUrl;
+                  return next;
+                });
+              }
+            }}
             className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
               fieldErrors.googleMapsUrl
                 ? "bg-[#FEF3F2] border border-[#D92D20]"
@@ -319,9 +492,16 @@ export default function KontakForm({
           <input
             type="text"
             value={form.instagramUrl}
-            onChange={(e) =>
-              setForm({ ...form, instagramUrl: e.target.value })
-            }
+            onChange={(e) => {
+              setForm({ ...form, instagramUrl: e.target.value });
+              if (fieldErrors.instagramUrl) {
+                setFieldErrors((prev) => {
+                  const next = { ...prev };
+                  delete next.instagramUrl;
+                  return next;
+                });
+              }
+            }}
             className={`w-full h-[46px] rounded-[12px] px-[14px] font-flux text-[16px] text-[#1A1A1A] focus:outline-none ${
               fieldErrors.instagramUrl
                 ? "bg-[#FEF3F2] border border-[#D92D20]"
@@ -350,17 +530,6 @@ export default function KontakForm({
           />
         </div>
       </section>
-
-      {/* Tombol Simpan Bawah */}
-      <div className="flex justify-end pt-1">
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full sm:w-auto h-[46px] px-[24px] rounded-full bg-[#F26A1B] hover:bg-[#e15e12] font-afacad font-medium text-[17px] text-white transition cursor-pointer disabled:opacity-60"
-        >
-          {saving ? "Menyimpan..." : "Simpan Pengaturan"}
-        </button>
-      </div>
     </form>
   );
 }

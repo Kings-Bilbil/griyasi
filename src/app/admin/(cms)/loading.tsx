@@ -1,6 +1,6 @@
 export default function AdminCmsLoading() {
   return (
-    <div className="space-y-6 animate-pulse">
+    <div className="cms-panel-enter space-y-6 animate-pulse">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-2">
           <div className="h-8 w-56 rounded-xl bg-[#E4E4E0]" />

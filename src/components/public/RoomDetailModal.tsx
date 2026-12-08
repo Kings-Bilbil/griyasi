@@ -46,26 +46,27 @@ export default function RoomDetailModal({
       aria-label={`Detail ${room.name}`}
     >
       <div
-        className="bg-white rounded-[28px] md:rounded-[32px] max-w-[1040px] w-full max-h-[92vh] overflow-y-auto lg:overflow-hidden lg:h-[min(86vh,720px)] lg:flex lg:flex-col p-6 md:p-[32px] relative shadow-2xl"
+        className="bg-white rounded-[28px] md:rounded-[32px] max-w-[1040px] w-full max-h-[92vh] overflow-hidden flex flex-col lg:h-[min(86vh,720px)] relative shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Tombol Tutup */}
+        {/* Tombol Tutup (Tetap diam di pojok kanan atas pada mobile & desktop) */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Tutup detail kamar"
-          className="absolute right-5 top-5 size-[40px] rounded-full bg-[#EDEDEB] hover:bg-[#e0e0dc] flex items-center justify-center text-[24px] leading-none text-[#1A1A1A] transition cursor-pointer z-20"
+          className="absolute right-4 top-4 sm:right-5 sm:top-5 size-[40px] rounded-full bg-[#EDEDEB] hover:bg-[#e0e0dc] flex items-center justify-center text-[24px] leading-none text-[#1A1A1A] transition cursor-pointer z-20"
         >
           ×
         </button>
 
+        <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-6 md:p-[32px] lg:flex lg:flex-col">
         <div className="grid grid-cols-1 lg:grid-cols-[440px_1fr] xl:grid-cols-[472px_1fr] gap-6 lg:gap-8 lg:flex-1 lg:min-h-0 lg:items-stretch">
           {/* Kiri: Galeri Multi-Foto (Tetap diam saat desktop, hanya spesifikasi yang di-scroll) */}
           <div className="flex flex-col gap-3 lg:h-full lg:min-h-0">
             <div className="w-full h-[260px] sm:h-[360px] lg:h-auto lg:flex-1 lg:min-h-0 rounded-[20px] bg-[#EDEDEB] overflow-hidden flex items-center justify-center">
               {activeImage ? (
                 <img
-                  src={activeImage.imageUrl}
+                  src={activeImage.detailImageUrl || activeImage.imageUrl}
                   alt={activeImage.altText || room.name}
                   className="w-full h-full object-cover"
                 />
@@ -77,7 +78,7 @@ export default function RoomDetailModal({
             </div>
 
             {sortedImages.length > 0 && (
-              <div className="grid grid-cols-4 gap-2 shrink-0">
+              <div className="grid grid-cols-4 gap-2 shrink-0 lg:max-h-[172px] lg:overflow-y-auto lg:pr-1">
                 {sortedImages.map((img, idx) => {
                   const active = idx === selectedIndex;
                   return (
@@ -92,7 +93,7 @@ export default function RoomDetailModal({
                       }`}
                     >
                       <img
-                        src={img.imageUrl}
+                        src={img.detailImageUrl || img.imageUrl}
                         alt={img.altText || `${room.name} ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
@@ -207,12 +208,18 @@ export default function RoomDetailModal({
                 href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full h-[52px] rounded-[14px] bg-[#F26A1B] hover:bg-[#e15e12] text-[#1A1A1A] font-flux font-semibold text-[18px] leading-[24px] flex items-center justify-center transition shadow-sm"
+                className="w-full h-[52px] rounded-[12px] bg-[#F26A1B] hover:bg-[#e15e12] text-[#1A1A1A] font-flux font-semibold text-[18px] leading-[24px] flex items-center justify-center gap-2.5 transition shadow-sm"
               >
-                Chat WA Jika Minat
+                <img
+                  src="/figma/wa-icon-black.svg"
+                  alt=""
+                  className="size-[22px] shrink-0"
+                />
+                <span>Chat WA Jika Minat</span>
               </a>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </div>

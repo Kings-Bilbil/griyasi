@@ -18,17 +18,17 @@ export default async function AdminBerandaPage() {
 
   return (
     <BerandaForm
-      key={String(profile.updatedAt)}
       initialData={{
         brandName: profile.brandName,
         heroTitle: profile.heroTitle,
         heroSubtitle: profile.heroSubtitle,
         heroImageUrl: profile.heroImageUrl,
         heroCtaText: profile.heroCtaText,
+        showRating: profile.showRating,
+        googleRating: profile.googleRating,
+        googleReviewCount: profile.googleReviewCount,
         aboutTitle: profile.aboutTitle,
         aboutDescription: profile.aboutDescription,
-        aboutImageUrl: profile.aboutImageUrl || "",
-        aboutGallery: profile.aboutGallery,
         highlights,
       }}
     />

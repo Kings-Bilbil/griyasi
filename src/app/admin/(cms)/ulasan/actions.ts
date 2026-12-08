@@ -16,20 +16,37 @@ export async function saveTestimonial(id: number | null, input: unknown) {
 
   const parsed = testimonialSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message || "Data ulasan tidak valid." };
+    return {
+      error: parsed.error.issues[0]?.message || "Data ulasan tidak valid.",
+    };
   }
 
+  const { authorName, authorRole, source, rating, content, isPublished } =
+    parsed.data;
+
   try {
-    if (id) {
-      await prisma.testimonial.update({
-        where: { id },
-        data: parsed.data,
-      });
-    } else {
-      await prisma.testimonial.create({
-        data: parsed.data,
-      });
-    }
+    await prisma.$transaction(async (tx) => {
+      let targetId = id;
+      if (id) {
+        await tx.testimonial.update({
+          where: { id },
+          data: { authorName, authorRole, rating, content, isPublished },
+        });
+      } else {
+        const created = await tx.testimonial.create({
+          data: { authorName, authorRole, rating, content, isPublished },
+        });
+        targetId = created.id;
+      }
+
+      if (targetId) {
+        await tx.$executeRaw`
+          UPDATE testimonials
+          SET source = ${source}
+          WHERE id = ${targetId}
+        `;
+      }
+    });
 
     updateTag(CMS_TAGS.testimonials);
     updateTag(CMS_TAGS.publicHome);

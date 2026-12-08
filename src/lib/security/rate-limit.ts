@@ -13,7 +13,10 @@ function normalizeEmailKey(email?: string): string | null {
   return clean ? `email:${clean}` : null;
 }
 
-export async function checkLoginRateLimit(identifier: string): Promise<{
+export async function checkLoginRateLimit(
+  identifier: string,
+  maxAttempts: number = MAX_ATTEMPTS
+): Promise<{
   allowed: boolean;
   retryAfterSeconds: number;
 }> {
@@ -28,7 +31,7 @@ export async function checkLoginRateLimit(identifier: string): Promise<{
     return { allowed: true, retryAfterSeconds: 0 };
   }
 
-  if (entry.count >= MAX_ATTEMPTS) {
+  if (entry.count >= maxAttempts) {
     return {
       allowed: false,
       retryAfterSeconds: Math.ceil((entry.resetAt.getTime() - now.getTime()) / 1000),
@@ -38,29 +41,28 @@ export async function checkLoginRateLimit(identifier: string): Promise<{
   return { allowed: true, retryAfterSeconds: 0 };
 }
 
-export async function recordFailedLogin(identifier: string): Promise<void> {
+export async function recordFailedLogin(
+  identifier: string,
+  windowMs: number = WINDOW_MS
+): Promise<void> {
   const key = hashIdentifier(identifier);
   const now = new Date();
-  const nextReset = new Date(now.getTime() + WINDOW_MS);
+  const nextReset = new Date(now.getTime() + windowMs);
 
-  await prisma.$transaction(async (tx) => {
-    const existing = await tx.loginRateLimit.findUnique({
-      where: { identifier: key },
-    });
+  await prisma.$executeRaw`
+    INSERT INTO login_rate_limits (identifier, count, reset_at)
+    VALUES (${key}, 1, ${nextReset})
+    ON DUPLICATE KEY UPDATE
+      count = IF(reset_at < ${now}, 1, count + 1),
+      reset_at = IF(reset_at < ${now}, ${nextReset}, reset_at)
+  `;
+}
 
-    if (!existing || now > existing.resetAt) {
-      await tx.loginRateLimit.upsert({
-        where: { identifier: key },
-        update: { count: 1, resetAt: nextReset },
-        create: { identifier: key, count: 1, resetAt: nextReset },
-      });
-    } else {
-      await tx.loginRateLimit.update({
-        where: { identifier: key },
-        data: { count: { increment: 1 } },
-      });
-    }
-  });
+export async function pruneExpiredRateLimits(): Promise<number> {
+  const deleted = await prisma.$executeRaw`
+    DELETE FROM login_rate_limits WHERE reset_at < NOW(3)
+  `;
+  return Number(deleted || 0);
 }
 
 export async function resetLoginRateLimit(identifier: string): Promise<void> {

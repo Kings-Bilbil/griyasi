@@ -49,12 +49,22 @@ export const loginSchema = z.object({
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "Password saat ini wajib diisi").max(200),
-    newPassword: z.string().min(10, "Password baru minimal 10 karakter").max(200),
+    newPassword: z
+      .string()
+      .min(8, "Password baru minimal 8 karakter")
+      .max(72, "Password baru maksimal 72 karakter")
+      .refine((val) => /[A-Za-z]/.test(val) && /[0-9]/.test(val), {
+        message: "Password baru wajib mengandung huruf dan angka",
+      }),
     confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi").max(200),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: "Konfirmasi password tidak cocok",
     path: ["confirmPassword"],
+  })
+  .refine((data) => data.newPassword !== data.currentPassword, {
+    message: "Password baru tidak boleh sama dengan password saat ini",
+    path: ["newPassword"],
   });
 
 // 2. Validasi Menu CMS 1: Beranda & Tentang Kami
@@ -65,35 +75,58 @@ export const highlightItemSchema = z.object({
 });
 
 export const siteProfileSchema = z.object({
-  brandName: z.string().trim().min(2).max(120),
-  heroTitle: z.string().trim().min(5).max(200),
-  heroSubtitle: z.string().trim().min(10).max(1000),
+  brandName: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .optional()
+    .default("Griya SI Kost dan Homestay"),
+  heroTitle: z.string().trim().min(2, "Judul hero wajib diisi").max(200),
+  heroSubtitle: z
+    .string()
+    .trim()
+    .min(2, "Tagline singkat wajib diisi")
+    .max(40, "Tagline singkat maksimal 40 karakter"),
   heroImageUrl: safeImageUrlSchema,
   heroCtaText: z.string().trim().min(2).max(80),
-  aboutTitle: z.string().trim().min(5).max(200),
-  aboutDescription: z.string().trim().min(10).max(2000),
+  showRating: z.boolean().default(true),
+  googleRating: z
+    .string()
+    .trim()
+    .regex(
+      /^(?:[1-4](?:[.,][0-9])?|5(?:[.,]0)?)$/,
+      "Rating Google harus antara 1,0 hingga 5,0"
+    )
+    .max(10),
+  googleReviewCount: z.coerce
+    .number()
+    .int("Jumlah ulasan harus bilangan bulat")
+    .min(0, "Jumlah ulasan minimal 0")
+    .max(100000, "Jumlah ulasan maksimal 100.000"),
+  aboutTitle: z.string().trim().min(2, "Judul Tentang Kami wajib diisi").max(200),
+  aboutDescription: z.string().trim().min(10, "Deskripsi profil minimal 10 karakter").max(2000),
   aboutImageUrl: safeImageUrlSchema.optional().or(z.literal("")),
-  aboutGallery: z.array(safeImageUrlSchema).length(3, "Wajib mengisi 3 foto bagian Tentang Kami"),
-  highlights: z.array(highlightItemSchema).min(1).max(4),
+  aboutGallery: z.array(safeImageUrlSchema).max(3).optional(),
+  highlights: z.array(highlightItemSchema).min(3).max(4),
 });
 
-// 3. Validasi Menu CMS 4: Kontak & Footer
+// 3. Validasi Menu CMS 5: Kontak & Footer
 export const siteSettingsSchema = z.object({
   whatsappNumber: z
     .string()
     .trim()
-    .regex(/^[0-9+\-\s]{9,20}$/, "Nomor WhatsApp tidak valid")
-    .refine((val) => {
-      const digits = val.replace(/\D/g, "");
-      return digits.length >= 9 && digits.length <= 15;
-    }, "Nomor WhatsApp harus terdiri dari 9–15 digit"),
+    .regex(
+      /^62[0-9]{8,13}$/,
+      "Nomor tidak valid. Awali dengan 62, tanpa spasi atau tanda hubung."
+    ),
   waGeneralMessage: z.string().trim().min(5).max(500),
   waRoomTemplate: z.string().trim().min(5).max(500),
   footerDescription: z.string().trim().min(5).max(500),
   addressText: z.string().trim().min(5).max(500),
-  addressLandmark: z.string().trim().min(3).max(255),
+  addressLandmark: z.string().trim().max(4000).optional().default(""),
   googleMapsUrl: safeHttpsUrlSchema
-    .refine((val) => val.length > 0, "Link Google Maps wajib diisi")
+    .refine((val) => val.length > 0, "Link harus diawali https://")
     .refine((val) => val.length <= 500, "Link Google Maps maksimal 500 karakter"),
   surveyHours: z.string().trim().min(3).max(150),
   instagramUrl: safeHttpsUrlSchema
@@ -128,6 +161,7 @@ export const roomSchema = z.object({
     .array(
       z.object({
         imageUrl: safeImageUrlSchema,
+        detailImageUrl: safeImageUrlSchema.optional().nullable().or(z.literal("")),
         altText: z.string().trim().max(200).optional().default(""),
         isCover: z.boolean().default(false),
       })
@@ -138,8 +172,47 @@ export const roomSchema = z.object({
 
 export const testimonialSchema = z.object({
   authorName: z.string().trim().min(2, "Nama penghuni wajib diisi").max(120),
-  authorRole: z.string().trim().min(2, "Status penghuni wajib diisi").max(100),
+  authorRole: z.string().trim().max(100).optional().default(""),
+  source: z.string().trim().min(2, "Sumber ulasan wajib diisi").max(80).optional().default("Ulasan Google"),
   rating: z.coerce.number().int().min(1).max(5),
   content: z.string().trim().max(1000).optional().default(""),
   isPublished: z.boolean().default(true),
+});
+
+// 5. Validasi Menu CMS 4: Peraturan Kost
+export const ruleCategorySchema = z.object({
+  name: z.string().trim().min(2, "Nama kategori wajib diisi.").max(120),
+  shortDesc: z.string().trim().min(2, "Deskripsi wajib diisi.").max(200),
+  colorKey: z.enum(["clementine", "terracotta", "sage", "oat"]),
+  rules: z
+    .array(z.string().trim().min(1, "Teks aturan tidak boleh kosong.").max(255))
+    .max(50),
+});
+
+export const ruleItemSchema = z.object({
+  content: z.string().trim().min(2, "Teks aturan minimal 2 karakter.").max(255),
+});
+
+export const reorderIdsSchema = z
+  .array(z.number().int().positive())
+  .min(1, "Daftar urutan tidak boleh kosong.")
+  .max(100, "Jumlah item urutan melebihi batas maksimal (100).");
+
+export const saveRulesChangesSchema = z.object({
+  categoryIds: z.array(z.number().int().positive()).max(100),
+  ruleOrders: z
+    .array(
+      z.object({
+        categoryId: z.number().int().positive(),
+        ruleIds: z.array(z.number().int().positive()).max(100),
+      })
+    )
+    .max(100),
+  inlineEdit: z
+    .object({
+      ruleId: z.number().int().positive(),
+      content: ruleItemSchema.shape.content,
+    })
+    .nullable()
+    .optional(),
 });

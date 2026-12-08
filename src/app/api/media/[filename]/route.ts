@@ -4,7 +4,8 @@ import { readFile } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 
 const UPLOAD_DIR = path.resolve(process.cwd(), "uploads");
-const SAFE_FILENAME_REGEX = /^[0-9a-f-]{36}\.(jpg|png|webp)$/i;
+const SAFE_FILENAME_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
 
 const MIME_MAP: Record<string, string> = {
   jpg: "image/jpeg",

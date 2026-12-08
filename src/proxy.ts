@@ -15,7 +15,12 @@ export async function proxy(request: NextRequest) {
   }
 
   // Jika sudah login tapi membuka /admin/login, arahkan langsung ke CMS
-  if (session && isLoginPage) {
+  // (kecuali sedang diarahkan karena sesi kedaluwarsa setelah ganti password)
+  if (
+    session &&
+    isLoginPage &&
+    request.nextUrl.searchParams.get("reason") !== "session_expired"
+  ) {
     return NextResponse.redirect(new URL("/admin/beranda", request.url));
   }
 

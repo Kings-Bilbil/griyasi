@@ -60,6 +60,7 @@ export async function POST(request: Request) {
     const parsed = loginSchema.safeParse(body);
 
     if (!parsed.success) {
+      await recordDualFailedLogin(ip);
       return NextResponse.json(
         { error: "Email atau password tidak valid." },
         { status: 400, headers: NO_STORE_HEADERS }
@@ -103,10 +104,16 @@ export async function POST(request: Request) {
 
     // 4. Login berhasil: reset rate limit & pasang HttpOnly JWT Cookie
     await resetDualLoginRateLimit(ip, email);
+    const versionRows = await prisma.$queryRaw<{ token_version: number }[]>`
+      SELECT token_version FROM admins WHERE id = ${admin.id} LIMIT 1
+    `;
+    const tokenVersion = Number(versionRows[0]?.token_version ?? 0);
+
     await setSessionCookie({
       adminId: admin.id,
       email: admin.email,
       name: admin.name,
+      tokenVersion,
     });
 
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });

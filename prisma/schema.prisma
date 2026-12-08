@@ -18,6 +18,7 @@ model Admin {
   email        String   @unique @db.VarChar(191)
   name         String   @db.VarChar(120)
   passwordHash String   @map("password_hash") @db.VarChar(255)
+  tokenVersion Int      @default(0) @map("token_version")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("admins")
@@ -40,18 +41,21 @@ model LoginRateLimit {
 }
 
 model SiteProfile {
-  id               Int      @id @default(1)
-  brandName        String   @map("brand_name") @db.VarChar(120)
-  heroTitle        String   @map("hero_title") @db.VarChar(200)
-  heroSubtitle     String   @map("hero_subtitle") @db.Text
-  heroImageUrl     String   @map("hero_image_url") @db.VarChar(500)
-  heroCtaText      String   @map("hero_cta_text") @db.VarChar(80)
-  aboutTitle       String   @map("about_title") @db.VarChar(200)
-  aboutDescription String   @map("about_description") @db.Text
-  aboutImageUrl    String?  @map("about_image_url") @db.VarChar(500)
-  aboutGallery     Json?    @map("about_gallery")
-  highlights       Json
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                Int      @id @default(1)
+  brandName         String   @map("brand_name") @db.VarChar(120)
+  heroTitle         String   @map("hero_title") @db.VarChar(200)
+  heroSubtitle      String   @map("hero_subtitle") @db.Text
+  heroImageUrl      String   @map("hero_image_url") @db.VarChar(500)
+  heroCtaText       String   @map("hero_cta_text") @db.VarChar(80)
+  showRating        Boolean  @default(true) @map("show_rating")
+  googleRating      String   @default("4,6") @map("google_rating") @db.VarChar(10)
+  googleReviewCount Int      @default(12) @map("google_review_count")
+  aboutTitle        String   @map("about_title") @db.VarChar(200)
+  aboutDescription  String   @map("about_description") @db.Text
+  aboutImageUrl     String?  @map("about_image_url") @db.VarChar(500)
+  aboutGallery      Json?    @map("about_gallery")
+  highlights        Json
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@map("site_profile")
 }
@@ -63,7 +67,7 @@ model SiteSettings {
   waRoomTemplate    String   @map("wa_room_template") @db.Text
   footerDescription String   @map("footer_description") @db.Text
   addressText       String   @map("address_text") @db.Text
-  addressLandmark   String   @map("address_landmark") @db.VarChar(255)
+  addressLandmark   String   @map("address_landmark") @db.Text
   googleMapsUrl     String   @map("google_maps_url") @db.VarChar(500)
   surveyHours       String   @map("survey_hours") @db.VarChar(150)
   instagramUrl      String?  @map("instagram_url") @db.VarChar(255)
@@ -99,13 +103,14 @@ model Room {
 }
 
 model RoomImage {
-  id        Int     @id @default(autoincrement())
-  roomId    Int     @map("room_id")
-  imageUrl  String  @map("image_url") @db.VarChar(500)
-  altText   String? @map("alt_text") @db.VarChar(200)
-  isCover   Boolean @default(false) @map("is_cover")
-  sortOrder Int     @default(0) @map("sort_order")
-  room      Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  id             Int     @id @default(autoincrement())
+  roomId         Int     @map("room_id")
+  imageUrl       String  @map("image_url") @db.VarChar(500)
+  detailImageUrl String? @map("detail_image_url") @db.VarChar(500)
+  altText        String? @map("alt_text") @db.VarChar(200)
+  isCover        Boolean @default(false) @map("is_cover")
+  sortOrder      Int     @default(0) @map("sort_order")
+  room           Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
 
   @@index([roomId])
   @@map("room_images")
@@ -135,7 +140,8 @@ model RoomFacility {
 model Testimonial {
   id          Int      @id @default(autoincrement())
   authorName  String   @map("author_name") @db.VarChar(120)
-  authorRole  String   @map("author_role") @db.VarChar(100)
+  authorRole  String   @default("") @map("author_role") @db.VarChar(100)
+  source      String   @default("Ulasan Google") @map("source") @db.VarChar(80)
   rating      Int      @default(5)
   content     String   @db.Text
   isPublished Boolean  @default(true) @map("is_published")
@@ -143,6 +149,30 @@ model Testimonial {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("testimonials")
+}
+
+model RuleCategory {
+  id        Int        @id @default(autoincrement())
+  name      String     @db.VarChar(120)
+  shortDesc String     @map("short_desc") @db.VarChar(200)
+  colorKey  String     @default("clementine") @map("color_key") @db.VarChar(30)
+  sortOrder Int        @default(0) @map("sort_order")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  rules     RuleItem[]
+
+  @@map("rule_categories")
+}
+
+model RuleItem {
+  id         Int          @id @default(autoincrement())
+  categoryId Int          @map("category_id")
+  content    String       @db.VarChar(255)
+  sortOrder  Int          @default(0) @map("sort_order")
+  category   RuleCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([categoryId])
+  @@map("rule_items")
 }
 
 model MediaFile {

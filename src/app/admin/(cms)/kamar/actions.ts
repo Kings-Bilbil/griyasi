@@ -33,6 +33,11 @@ export async function saveRoom(roomId: number | null, input: unknown) {
     isCover: hasCover ? img.isCover : idx === 0,
     sortOrder: idx + 1,
   }));
+  const detailImageUrls = images.map((img) =>
+    img.detailImageUrl && img.detailImageUrl.trim() !== ""
+      ? img.detailImageUrl.trim()
+      : null
+  );
 
   try {
     // Verifikasi hanya ID fasilitas KAMAR yang valid agar tidak terjadi foreign key error
@@ -45,20 +50,21 @@ export async function saveRoom(roomId: number | null, input: unknown) {
       validFacilityIds = existingFacilities.map((f) => f.id);
     }
 
-    if (roomId) {
-      const existingRoom = await prisma.room.findUnique({
-        where: { id: roomId },
-        select: { id: true },
-      });
-      if (!existingRoom) {
-        return { error: "Tipe kamar tidak ditemukan." };
-      }
+    const txResult = await prisma.$transaction(async (tx) => {
+      let savedRoomId = roomId;
 
-      // Mode Edit: gunakan $transaction agar hapus & simpan ulang foto/fasilitas aman (atomic)
-      await prisma.$transaction([
-        prisma.roomImage.deleteMany({ where: { roomId } }),
-        prisma.roomFacility.deleteMany({ where: { roomId } }),
-        prisma.room.update({
+      if (roomId) {
+        const existingRoom = await tx.room.findUnique({
+          where: { id: roomId },
+          select: { id: true },
+        });
+        if (!existingRoom) {
+          return { notFound: true as const };
+        }
+
+        await tx.roomImage.deleteMany({ where: { roomId } });
+        await tx.roomFacility.deleteMany({ where: { roomId } });
+        await tx.room.update({
           where: { id: roomId },
           data: {
             ...roomData,
@@ -67,21 +73,45 @@ export async function saveRoom(roomId: number | null, input: unknown) {
               create: validFacilityIds.map((facilityId) => ({ facilityId })),
             },
           },
-        }),
-      ]);
-    } else {
-      // Mode Tambah Baru
-      const slug = `${baseSlug}-${crypto.randomBytes(3).toString("hex")}`;
-      await prisma.room.create({
-        data: {
-          ...roomData,
-          slug,
-          images: { create: normalizedImages },
-          facilities: {
-            create: validFacilityIds.map((facilityId) => ({ facilityId })),
+        });
+      } else {
+        // Mode Tambah Baru
+        const slug = `${baseSlug}-${crypto.randomBytes(3).toString("hex")}`;
+        const created = await tx.room.create({
+          data: {
+            ...roomData,
+            slug,
+            images: { create: normalizedImages },
+            facilities: {
+              create: validFacilityIds.map((facilityId) => ({ facilityId })),
+            },
           },
-        },
-      });
+          select: { id: true },
+        });
+        savedRoomId = created.id;
+      }
+
+      if (savedRoomId) {
+        const savedImages = await tx.roomImage.findMany({
+          where: { roomId: savedRoomId },
+          orderBy: { sortOrder: "asc" },
+          select: { id: true },
+        });
+        for (let i = 0; i < savedImages.length; i++) {
+          const detailUrl = detailImageUrls[i] ?? null;
+          await tx.$executeRaw`
+            UPDATE room_images
+            SET detail_image_url = ${detailUrl}
+            WHERE id = ${savedImages[i].id}
+          `;
+        }
+      }
+
+      return { notFound: false as const };
+    });
+
+    if (txResult.notFound) {
+      return { error: "Tipe kamar tidak ditemukan." };
     }
 
     updateTag(CMS_TAGS.rooms);
@@ -122,7 +152,7 @@ export async function createFacility(
   scope: "KAMAR" | "BERSAMA"
 ) {
   const session = await getAdminSession();
-  if (!session) return { error: "Unauthorized" };
+  if (!session) return { error: "Sesi habis, silakan login kembali." };
 
   if (typeof name !== "string") {
     return { error: "Nama fasilitas tidak valid." };
@@ -155,7 +185,7 @@ export async function createFacility(
 
 export async function deleteFacility(facilityId: number) {
   const session = await getAdminSession();
-  if (!session) return { error: "Unauthorized" };
+  if (!session) return { error: "Sesi habis, silakan login kembali." };
 
   if (!Number.isInteger(facilityId) || facilityId <= 0) {
     return { error: "ID fasilitas tidak valid." };
