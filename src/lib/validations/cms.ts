@@ -106,8 +106,6 @@ export const siteProfileSchema = z.object({
     .max(100000, "Jumlah ulasan maksimal 100.000"),
   aboutTitle: z.string().trim().min(2, "Judul Tentang Kami wajib diisi").max(200),
   aboutDescription: z.string().trim().min(10, "Deskripsi profil minimal 10 karakter").max(2000),
-  aboutImageUrl: safeImageUrlSchema.optional().or(z.literal("")),
-  aboutGallery: z.array(safeImageUrlSchema).max(3).optional(),
   highlights: z.array(highlightItemSchema).min(3).max(4),
 });
 

@@ -1,6 +1,5 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { normalizeAboutGallery } from "@/lib/about-gallery";
 import { listRuleCategoriesWithItems } from "@/lib/rules-repo";
 
 export const CMS_TAGS = {
@@ -13,7 +12,6 @@ export const CMS_TAGS = {
 } as const;
 
 interface RawProfileExtras {
-  about_gallery: unknown;
   show_rating: number | boolean | null;
   google_rating: string | null;
   google_review_count: number | null;
@@ -26,7 +24,6 @@ function mergeProfileExtras<T extends Record<string, unknown>>(
   if (!profile) return null;
   return {
     ...profile,
-    aboutGallery: normalizeAboutGallery(extras?.about_gallery),
     showRating:
       extras?.show_rating === undefined || extras?.show_rating === null
         ? true
@@ -41,7 +38,7 @@ export const getCachedSiteProfile = unstable_cache(
     const [profile, extraRows] = await prisma.$transaction([
       prisma.siteProfile.findUnique({ where: { id: 1 } }),
       prisma.$queryRaw<RawProfileExtras[]>`
-        SELECT about_gallery, show_rating, google_rating, google_review_count
+        SELECT show_rating, google_rating, google_review_count
         FROM site_profile
         WHERE id = 1
         LIMIT 1
@@ -50,7 +47,7 @@ export const getCachedSiteProfile = unstable_cache(
 
     return mergeProfileExtras(profile, extraRows[0]);
   },
-  ["cms-site-profile-v6"],
+  ["cms-site-profile-v7"],
   {
     revalidate: 300,
     tags: [CMS_TAGS.profile],
@@ -177,7 +174,7 @@ export const getCachedPublicHomeData = unstable_cache(
         orderBy: [{ sortOrder: "asc" }, { id: "desc" }],
       }),
       prisma.$queryRaw<RawProfileExtras[]>`
-        SELECT about_gallery, show_rating, google_rating, google_review_count
+        SELECT show_rating, google_rating, google_review_count
         FROM site_profile
         WHERE id = 1
         LIMIT 1
@@ -221,7 +218,7 @@ export const getCachedPublicHomeData = unstable_cache(
       ruleCategories,
     ] as const;
   },
-  ["public-home-data-v7"],
+  ["public-home-data-v8"],
   {
     revalidate: 300,
     tags: [

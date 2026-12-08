@@ -51,7 +51,6 @@ async function main() {
       aboutTitle: "Tentang Kost Kami",
       aboutDescription:
         "Kost campur untuk putra atau putri yang terletak di tengah kota. Dekat dengan fasilitas umum seperti GOR, Polres, masjid, rumah sakit, dan pusat kuliner.",
-      aboutImageUrl: "/figma/hero-kitchen.png",
       highlights: [
         { icon: "ShieldCheck", title: "Aman & Terjaga", description: "CCTV aktif dan akses 24 jam untuk penghuni." },
         { icon: "Sparkles", title: "Bersih & Nyaman", description: "Kamar dan area bersama dirawat setiap hari." },
@@ -66,17 +65,6 @@ async function main() {
     SET show_rating = COALESCE(show_rating, 1),
         google_rating = COALESCE(NULLIF(google_rating, ''), '4,6'),
         google_review_count = COALESCE(google_review_count, 12)
-    WHERE id = 1
-  `;
-
-  const defaultAboutGallery = [
-    "/figma/tentang-kamar.png",
-    "/figma/tentang-km.png",
-    "/figma/tentang-dapur.png",
-  ];
-  await prisma.$executeRaw`
-    UPDATE site_profile
-    SET about_gallery = COALESCE(about_gallery, CAST(${JSON.stringify(defaultAboutGallery)} AS JSON))
     WHERE id = 1
   `;
 
